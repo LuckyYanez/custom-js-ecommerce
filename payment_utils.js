@@ -78,7 +78,7 @@ async function handle_apple_pay_click(event) {
         countryCode: applepay_config.countryCode,
         merchantCapabilities: applepay_config.merchantCapabilities,
         supportedNetworks: applepay_config.supportedNetworks,
-        currencyCode: 'USD',
+        currencyCode: 'PHP',
         shippingMethods: mapped_shipping_methods,
         requiredShippingContactFields: ['name', 'phone', 'email', 'postalAddress'],
         requiredBillingContactFields: ['postalAddress'],
@@ -363,7 +363,7 @@ function build_google_transaction_info(countryCode) {
             }
         ],
         countryCode: countryCode,
-        currencyCode: "USD",
+        currencyCode: "PHP",
         totalPriceStatus: "FINAL",
         totalPrice: get_basket_item_total(),
         totalPriceLabel: "Total"
@@ -655,7 +655,7 @@ function init_paypal_sdk(payload) {
             "?client-id=" + payload.data.client_id +
             "&components=" + payload.components +
             "&enable-funding=venmo" +
-            "&currency=USD&intent=capture";
+            "&currency=PHP&intent=capture";
         if (payload.data.sdk_client_token) {
             script.setAttribute("data-sdk-client-token", payload.data.sdk_client_token);
         }
@@ -750,20 +750,20 @@ function bootstrap_fastlane_submit_buttons(selector_json_object) {
                         }
                     };
                 }
-				let fastlane_token;
-				// If there is no profile (Fastlane guest checkout)
-				if (!fastlane_profile?.card || !fastlane_profile?.card?.id) {
-					fastlane_token = await fastlane_payment_component.getPaymentToken(fastlane_billing_object).catch(function(error) {
-						console.error("Error getting Fastlane payment token:", error);
-						remove_all_loading_overlay();
-					});
-					console.log("Fastlane token fetched:", fastlane_token);
-				}
+                let fastlane_token;
+                // If there is no profile (Fastlane guest checkout)
+                if (!fastlane_profile?.card || !fastlane_profile?.card?.id) {
+                    fastlane_token = await fastlane_payment_component.getPaymentToken(fastlane_billing_object).catch(function(error) {
+                        console.error("Error getting Fastlane payment token:", error);
+                        remove_all_loading_overlay();
+                    });
+                    console.log("Fastlane token fetched:", fastlane_token);
+                }
                 await append_to_session_basket({
                     fastlane_token: fastlane_profile?.card?.id || fastlane_token.id
                 });
-				// Use PayPal's create order to finalize fastlane
-				// payment (It will be the final API Call)
+                // Use PayPal's create order to finalize fastlane
+                // payment (It will be the final API Call)
                 fetch(document_variable_create_paypal_order_endpoint, {
                         method: "POST",
                         headers: {

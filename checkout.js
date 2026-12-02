@@ -7,32 +7,108 @@ let selectedDistanceRate = 0;
 let isUserDataValidated = false; // Master memory gate lock
 let paypalActionsRef = null; // Stores PayPal SDK operational tokens internally
 
+// FIXED: Explicitly set the base endpoint string
+const PSGC_API = "https://psgc.gitlab.io/api";
+const pesoFormatter = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
+
+// ==========================================================================
+//  MAIN APPLICATION BOOT SYSTEM
+// ==========================================================================
 document.addEventListener('DOMContentLoaded', () => {
+    // 1. Fire up dynamic location downloads
+    initializeRegions();
+    
+    // 2. Wire up functional event structures
     initializeAddressMirrorEvents();
     initializeCouponInteraction();
+    initializeAccountOptInToggle(); 
     initializeExplicitFormSubmission();
     renderCheckoutOrderSummary();
+    autofillCheckoutFromSupabase();
+
 });
 
-// 1. DATA ADDRESS REFLECTION SYNC
-function initializeAddressMirrorEvents() {
-    const checkbox = document.getElementById('same-as-shipping-checkbox');
-    const billingSection = document.getElementById('billing-address-section');
-    if (!checkbox) return;
+// ---------------------------------------------------------
+// A. FIXED: Uses the absolute PSGC_API path cleanly
+// ---------------------------------------------------------
+async function initializeRegions() {
+    const shipRegion = document.getElementById("ship-region");
+    const billRegion = document.getElementById("bill-region");
 
-    const fields = ['unit', 'street', 'brgy', 'city', 'zip', 'country'];
+    try {
+        // Fixed path reference to hit psgc.gitlab.io directly
+        const response = await fetch(`${PSGC_API}/regions/`);
+        if (!response.ok) throw new Error(`PSGC region request failed: ${response.status}`);
 
-    function syncFields() {
-        if (!checkbox.checked) return;
-        fields.forEach(f => {
-            const shipVal = document.getElementById(`ship-${f}`).value;
-            const billInput = document.getElementById(`bill-${f}`);
-            if (billInput) {
-                billInput.value = shipVal;
-                billInput.removeAttribute('required');
-            }
+        const regions = await response.json();
+        regions.sort((a, b) => a.name.localeCompare(b.name));
+
+        let optionsHTML = '<option value="">-- Select Region --</option>';
+        regions.forEach(region => {
+            optionsHTML += `<option value="${region.code}">${region.name}</option>`;
         });
+
+        if (shipRegion) shipRegion.innerHTML = optionsHTML;
+        if (billRegion) billRegion.innerHTML = optionsHTML;
+
+    } catch (error) {
+        console.error("Geographic Fetch Error:", error);
+        const failHTML = '<option value="">Failed to load regions</option>';
+        if (shipRegion) shipRegion.innerHTML = failHTML;
+        if (billRegion) billRegion.innerHTML = failHTML;
     }
+}
+
+// ---------------------------------------------------------
+// B. FIXED: Pulls region codes directly from endpoint parameters
+// ---------------------------------------------------------
+async function handleRegionChange(regionSelectElement, citySelectElement) {
+    const selectedRegionCode = regionSelectElement.value;
+
+    citySelectElement.innerHTML = '<option value="">Loading cities / municipalities...</option>';
+    citySelectElement.disabled = true;
+
+    if (!selectedRegionCode) {
+        citySelectElement.innerHTML = '<option value="">Select Region First</option>';
+        return;
+    }
+
+    try {
+        // Fixed absolute template literal path routing
+        const apiUrl = `${PSGC_API}/regions/${selectedRegionCode}/cities-municipalities/`;
+        const response = await fetch(apiUrl);
+        if (!response.ok) throw new Error(`PSGC city request failed: ${response.status}`);
+
+        const localities = await response.json();
+        localities.sort((a, b) => a.name.localeCompare(b.name));
+
+        let cityOptions = '<option value="">-- Select City / Municipality --</option>';
+        localities.forEach(locality => {
+            cityOptions += `<option value="${locality.code}">${locality.name}</option>`;
+        });
+
+        citySelectElement.innerHTML = cityOptions;
+        citySelectElement.disabled = false;
+
+    } catch (error) {
+        console.error("City Fetch Error:", error);
+        citySelectElement.innerHTML = '<option value="">Failed to load cities</option>';
+        citySelectElement.disabled = true;
+    }
+}
+
+// ---------------------------------------------------------
+// 1. DATA ADDRESS REFLECTION SYNC
+// ---------------------------------------------------------
+
+            if (shipRegion && billRegion) {
+            billRegion.value = shipRegion.value;
+        }
+        if (shipCity && billCity) {
+            billCity.innerHTML = shipCity.innerHTML;
+            billCity.value = shipCity.value;
+            billCity.disabled = shipCity.disabled;
+        }
 
     fields.forEach(f => {
         document.getElementById(`ship-${f}`).addEventListener('input', syncFields);
@@ -44,16 +120,277 @@ function initializeAddressMirrorEvents() {
             syncFields();
         } else {
             billingSection.style.display = 'block';
-            fields.forEach(f => {
+            textFields.forEach(f => {
                 const billInput = document.getElementById(`bill-${f}`);
                 if (billInput) {
                     billInput.value = '';
                     billInput.setAttribute('required', 'true');
                 }
             });
+
+            if (billRegion) billRegion.value = '';
+            if (billCity) {
+                billCity.innerHTML = '<option value="">Select Region First</option>';
+                billCity.disabled = true;
+            }
         }
     });
+
+//SAVING PERSONBAL DETAILS TO SUPABASE
+
+
+
+async function autofillCheckoutFromSupabase() {
+    const client = window.supabaseClient;
+
+    if (!client?.auth) {
+        console.error("Supabase client is not available on checkout.");
+        return;
+    }
+
+    const editControl = document.getElementById(
+        "checkout-profile-edit-control"
+    );
+    const editCheckbox = document.getElementById(
+        "checkout-edit-details"
+    );
+    const status = document.getElementById(
+        "checkout-profile-status"
+    );
+
+    const fieldIds = [
+        "reg-full-name",
+        "reg-email",
+        "reg-phone",
+        "ship-unit",
+        "ship-street",
+        "ship-brgy",
+        "ship-zip",
+        "ship-region",
+        "ship-city"
+    ];
+
+    const fields = fieldIds
+        .map(id => document.getElementById(id))
+        .filter(Boolean);
+
+    // These fields are locked by default for a logged-in customer.
+    function setFieldsLocked(locked) {
+        fields.forEach(field => {
+            if (field.tagName === "SELECT") {
+                field.disabled = locked;
+            } else {
+                field.readOnly = locked;
+            }
+        });
+    }
+
+    // Wait for a particular option to appear in a dropdown.
+    async function waitForOption(select, value, timeout = 8000) {
+        if (!select || !value) return false;
+
+        const target = String(value);
+        const start = Date.now();
+
+        while (Date.now() - start < timeout) {
+            const found = Array.from(select.options).some(
+                option => option.value === target
+            );
+
+            if (found) return true;
+
+            await new Promise(resolve => setTimeout(resolve, 100));
+        }
+
+        return false;
+    }
+
+        try {
+        const { data, error } = await client.auth.getSession();
+
+        if (error) throw error;
+
+        const user = data.session?.user;
+
+        // Guests retain the existing manual checkout flow.
+        if (!user) {
+            if (editControl) editControl.style.display = "none";
+
+            setFieldsLocked(false);
+            isUserDataValidated = false;
+            togglePayPalButtonContainerState(false);
+
+            console.log("Guest checkout: manual details required.");
+            return;
+        }
+
+        const profile = user.user_metadata || {};
+
+        if (editControl) editControl.style.display = "block";
+
+        const setValue = (id, value) => {
+            const field = document.getElementById(id);
+
+            if (field && value != null && String(value).trim()) {
+                field.value = String(value).trim();
+            }
+        };
+
+        // Customer identity
+        setValue(
+            "reg-full-name",
+            [profile.first_name, profile.last_name]
+                .filter(Boolean)
+                .join(" ")
+        );
+        setValue("reg-email", user.email);
+        setValue("reg-phone", profile.phone || profile.phone_number);
+
+        // Saved delivery address
+        setValue("ship-unit", profile.ship_unit);
+        setValue("ship-street", profile.ship_street);
+        setValue("ship-brgy", profile.ship_brgy);
+        setValue("ship-zip", profile.ship_zip);
+
+        const regionSelect = document.getElementById("ship-region");
+        const citySelect = document.getElementById("ship-city");
+
+        let locationLoaded = false;
+
+                if (
+            regionSelect &&
+            citySelect &&
+            profile.ship_region_code &&
+            profile.ship_city_code
+        ) {
+            // Wait until initializeRegions() populates the regions.
+            const regionExists = await waitForOption(
+                regionSelect,
+                profile.ship_region_code
+            );
+
+            if (regionExists) {
+                regionSelect.value = String(profile.ship_region_code);
+
+                // Use the existing region-change handler to load cities.
+                regionSelect.dispatchEvent(
+                    new Event("change", { bubbles: true })
+                );
+
+                // Wait for the saved city to become available.
+                const cityExists = await waitForOption(
+                    citySelect,
+                    profile.ship_city_code
+                );
+
+                if (cityExists) {
+                    citySelect.value = String(profile.ship_city_code);
+
+                    citySelect.dispatchEvent(
+                        new Event("change", { bubbles: true })
+                    );
+
+                    locationLoaded = true;
+                }
+            }
+        }
+
+        // Confirm all required customer and delivery details exist.
+        const requiredIds = [
+            "reg-full-name",
+            "reg-email",
+            "reg-phone",
+            "ship-unit",
+            "ship-street",
+            "ship-brgy",
+            "ship-zip"
+        ];
+
+        const missingFields = requiredIds.filter(id => {
+            const field = document.getElementById(id);
+            return !field || !field.value.trim();
+        });
+
+        if (!locationLoaded) {
+            missingFields.push("ship-region / ship-city");
+        }
+
+        const profileComplete = missingFields.length === 0;
+
+        if (editCheckbox) {
+            editCheckbox.checked = false;
+        }
+
+        if (profileComplete) {
+            // Complete saved profile: lock fields and enable checkout.
+            setFieldsLocked(true);
+
+            isUserDataValidated = true;
+
+            if (status) {
+                status.textContent =
+                    "Saved details loaded. You can proceed to payment or select Edit to make changes.";
+            }
+
+            renderCheckoutOrderSummary();
+            togglePayPalButtonContainerState(true);
+
+            // Render PayPal immediately for this verified customer.
+            initializePayPalIntegration();
+
+            console.log("Saved profile verified; PayPal initialized.");
+        } else {
+            // Incomplete profile: allow correction before payment.
+            setFieldsLocked(false);
+
+            isUserDataValidated = false;
+
+            if (status) {
+                status.textContent =
+                    "Some saved details are missing. Complete the form and submit it to unlock payment.";
+            }
+
+            togglePayPalButtonContainerState(false);
+
+            console.warn(
+                "Checkout profile incomplete:",
+                missingFields
+            );
+        }
+
+        // Let the customer unlock their fields to make changes.
+        if (editCheckbox) {
+            editCheckbox.onchange = () => {
+                const editing = editCheckbox.checked;
+
+                setFieldsLocked(!editing);
+
+                // Any edit session requires another form submission.
+                isUserDataValidated = false;
+
+                if (paypalActionsRef) {
+                    paypalActionsRef.disable();
+                }
+
+                togglePayPalButtonContainerState(false);
+
+                if (status) {
+                    status.textContent = editing
+                        ? "Edit your details, then submit the form to verify them before payment."
+                        : "Submit the form to verify your details before payment.";
+                }
+
+                renderCheckoutOrderSummary();
+            };
+        }
+    } catch (error) {
+        console.error("Unable to autofill checkout profile:", error);
+
+        isUserDataValidated = false;
+        togglePayPalButtonContainerState(false);
+    }
 }
+
 
 // 2. PROMO CODE INTERACTION
 function initializeCouponInteraction() {
@@ -99,141 +436,267 @@ window.modifyCheckoutQty = function(index, delta) {
     renderCheckoutOrderSummary();
 };
 
-// 4. INTELLIGENT GEOGRAPHIC SHIPPING PROCESSOR MOCK
-function computeGeographicShippingRate(cityInputString) {
-    const cleanCityStr = cityInputString.toLowerCase().trim();
-    
-    if (!isUserDataValidated || cleanCityStr === "") {
-        return { rate: 0, text: "Submit account details to calculate...", minFree: 999999 };
+// ---------------------------------------------------------
+// 4. GRANULAR GEOGRAPHIC SHIPPING PROCESSOR LOOKUP
+// ---------------------------------------------------------
+function computeGeographicShippingRate(runningSubtotal = 0) {
+    const selectedRegionCode = document.getElementById("ship-region")?.value || "";
+
+    // If the form isn't validated yet or no region is selected, hide the calculations
+    if (!isUserDataValidated || selectedRegionCode === "") {
+        return { rate: 0, text: "Submit account details to calculate...", minFree: 5000 };
     }
 
-    if (cleanCityStr.includes("manila") || cleanCityStr.includes("pasig") || cleanCityStr.includes("quezon") || cleanCityStr.includes("makati") || cleanCityStr.includes("rizal") || cleanCityStr.includes("taguig") || cleanCityStr.includes("mandaluyong")) {
-        return { rate: 100, text: "₱100.00 (Metro Manila Rate)", minFree: 3000 };
-    } else if (cleanCityStr.includes("cebu") || cleanCityStr.includes("iloilo") || cleanCityStr.includes("bacolod") || cleanCityStr.includes("leyte") || cleanCityStr.includes("bohol")) {
-        return { rate: 250, text: "₱250.00 (Visayas Logistics Freight)", minFree: 5000 };
-    } else if (cleanCityStr.includes("davao") || cleanCityStr.includes("cagayan") || cleanCityStr.includes("zamboanga") || cleanCityStr.includes("general santos") || cleanCityStr.includes("cotabato")) {
-        return { rate: 300, text: "₱300.00 (Mindanao Remote Cargo Freight)", minFree: 6000 };
-    } else {
-        return { rate: 180, text: "₱180.00 (Standard Luzon Province Rate)", minFree: 4000 };
+    const freeShippingThreshold = 5000;
+    const shippingRates = {
+        "130000000": { rate: 100, name: "National Capital Region" },
+        "040000000": { rate: 140, name: "Region IV-A CALABARZON" },
+        "030000000": { rate: 150, name: "Region III Central Luzon" },
+        "170000000": { rate: 220, name: "MIMAROPA Region" },
+        "010000000": { rate: 180, name: "Region I Ilocos" },
+        "020000000": { rate: 180, name: "Region II Cagayan Valley" },
+        "050000000": { rate: 190, name: "Region V Bicol" },
+        "140000000": { rate: 190, name: "Cordillera Administrative Region" },
+        "060000000": { rate: 250, name: "Region VI Western Visayas" },
+        "070000000": { rate: 250, name: "Region VII Central Visayas" },
+        "080000000": { rate: 260, name: "Region VIII Eastern Visayas" },
+        "090000000": { rate: 300, name: "Region IX Zamboanga Peninsula" },
+        "100000000": { rate: 300, name: "Region X Northern Mindanao" },
+        "110000000": { rate: 300, name: "Region XI Davao Region" },
+        "120000000": { rate: 310, name: "Region XII SOCCSKSARGEN" },
+        "160000000": { rate: 320, name: "Region XIII Caraga" },
+        "150000000": { rate: 320, name: "BARMM Muslim Mindanao" }
+    };
+
+    const targetConfig = shippingRates[selectedRegionCode];
+
+    // If an unknown region is passed, fall back cleanly to standard flat rate rules
+    if (!targetConfig) {
+        return { rate: 200, text: "₱200.00 (Standard Regional Flat Rate)", minFree: freeShippingThreshold };
     }
+
+    const qualifiesForFreeShipping = runningSubtotal >= freeShippingThreshold;
+    const finalRate = qualifiesForFreeShipping ? 0 : targetConfig.rate;
+    const displayText = qualifiesForFreeShipping 
+        ? `Free Shipping (Passed ₱${freeShippingThreshold})` 
+        : `₱${targetConfig.rate}.00 (${targetConfig.name})`;
+
+    return { rate: finalRate, text: displayText, minFree: freeShippingThreshold };
 }
-// ==========================================================================
+
+// ---------------------------------------------------------
 // 5. MASTER RENDERING GENERATOR
-// ==========================================================================
+// ---------------------------------------------------------
 function renderCheckoutOrderSummary() {
-    const targetSummaryContainer = document.getElementById('checkout-items-list');
-    const subtotalEl = document.getElementById('checkout-subtotal');
-    const discountWrapper = document.getElementById('coupon-discount-wrapper');
-    const discountEl = document.getElementById('checkout-discount');
-    const shippingEl = document.getElementById('checkout-shipping');
-    const grandTotalEl = document.getElementById('checkout-grand-total');
+  const targetSummaryContainer = document.getElementById('checkout-items-list');
+  const subtotalEl = document.getElementById('checkout-subtotal');
+  const discountWrapper = document.getElementById('coupon-discount-wrapper');
+  const discountEl = document.getElementById('checkout-discount');
+  const shippingEl = document.getElementById('checkout-shipping');
+  const grandTotalEl = document.getElementById('checkout-grand-total');
 
-    if (!targetSummaryContainer) return;
+  if (!targetSummaryContainer) return;
 
-    const currentCart = typeof getFreshCartState === 'function' ? getFreshCartState() : [];
-    targetSummaryContainer.innerHTML = '';
-    let runningSubtotal = 0;
+  const currentCart = typeof getFreshCartState === 'function' ? getFreshCartState() : [];
+  targetSummaryContainer.innerHTML = '';
+  let runningSubtotal = 0;
 
-    if (currentCart.length === 0) {
-        targetSummaryContainer.innerHTML = 
-            '<p style="padding:40px; color:#666; text-align:center; border: 1px dashed #ccc; border-radius: 6px;">' +
-            'Your checkout queue is empty. <a href="index.html" style="color: #000; font-weight: bold;">Return to Store</a>' +
-            '</p>';
-        if (subtotalEl) subtotalEl.textContent = '₱0.00';
-        if (shippingEl) shippingEl.textContent = '₱0.00';
-        if (grandTotalEl) grandTotalEl.textContent = '₱0.00';
+  if (currentCart.length === 0) {
+    targetSummaryContainer.innerHTML = 'Your checkout queue is empty. Return to Store';
+    if (subtotalEl) subtotalEl.textContent = '₱0.00';
+    if (shippingEl) shippingEl.textContent = '₱0.00';
+    if (grandTotalEl) grandTotalEl.textContent = '₱0.00';
+    return;
+  }
+
+
+currentCart.forEach((item, index) => {
+    const itemCostTotal = item.price * item.quantity;
+    runningSubtotal += itemCostTotal;
+
+    const formattedPrice = pesoFormatter.format(itemCostTotal);
+
+    // Escape product data before inserting it into HTML.
+    const escapeHTML = (value) =>
+        String(value ?? "").replace(/[&<>"']/g, char => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        }[char]));
+            const itemHTML = `
+        <div class="checkout-item-row"
+             style="display:flex; align-items:center; gap:12px;
+                    padding:12px 0; border-bottom:1px solid #eee;
+                    position:relative;">
+
+            <img
+                src="${escapeHTML(item.image)}"
+                alt="${escapeHTML(item.name)}"
+                style="width:70px; height:70px; object-fit:cover;
+                       border-radius:5px; flex-shrink:0;"
+            >
+
+            <div style="flex:1; min-width:0; padding-right:24px;">
+                <h4 style="margin:0 0 6px; font-size:0.95rem;">
+                    ${escapeHTML(item.name)}
+                </h4>
+
+                <p style="margin:0 0 6px; font-size:0.85rem; color:#666;">
+                    Size: US ${escapeHTML(item.size)}
+                </p>
+
+                <p style="margin:0 0 6px; font-size:0.85rem;">
+                    Quantity: ${Number(item.quantity)}
+                </p>
+
+                <strong style="font-size:0.9rem;">
+                    ${formattedPrice}
+                </strong>
+            </div>
+
+            <button
+                type="button"
+                class="checkout-item-delete-btn"
+                aria-label="Remove ${escapeHTML(item.name)} from cart"
+                title="Remove item"
+                onclick="deleteCartItem(${index})"
+                style="position:absolute; top:8px; right:0;
+                       background:none; border:none; cursor:pointer;
+                       font-size:20px; color:#cc0000; padding:4px 8px;">
+                &times;
+            </button>
+        </div>
+    `;
+
+    targetSummaryContainer.insertAdjacentHTML("beforeend", itemHTML);
+});
+
+ if (subtotalEl) {
+    subtotalEl.textContent = pesoFormatter.format(runningSubtotal);
+  }
+  const shippingInfo = computeGeographicShippingRate(runningSubtotal);
+
+  const shippingFee = shippingInfo.rate;
+
+  if (shippingEl) {
+    shippingEl.textContent = shippingInfo.text;
+  }
+
+  // Calculate the coupon discount.
+  const discountRate = Number(activeCouponRate) || 0;
+  const discountAmount = runningSubtotal * discountRate;
+
+  if (discountEl) {
+    discountEl.textContent = `-${pesoFormatter.format(discountAmount)}`;
+  }
+
+  if (discountWrapper) {
+    discountWrapper.style.display =
+      discountAmount > 0 ? 'block' : 'none';
+  }
+
+  // Calculate the final amount.
+  const grandTotal = Math.max(
+    0,
+    runningSubtotal - discountAmount + shippingFee
+  );
+
+  if (grandTotalEl) {
+    grandTotalEl.textContent = pesoFormatter.format(grandTotal);
+  }
+
+  // Refresh the payment button state without changing verification.
+  if (typeof togglePayPalButtonContainerState === 'function') {
+    togglePayPalButtonContainerState(isUserDataValidated);
+  }
+}
+
+
+// ---------------------------------------------------------
+// ACCOUNT PRIVACY SELECTION ANIMATOR LISTENER
+// ---------------------------------------------------------
+
+async function initializeAccountOptInToggle() {
+    const accountCheckbox = document.getElementById(
+        'save-info-account-checkbox'
+    );
+    const passwordBox = document.getElementById(
+        'password-creation-box'
+    );
+    const passwordInput = document.getElementById('reg-password');
+    const accountLabel = document.getElementById(
+        'save-info-account-label'
+    );
+
+    if (!accountCheckbox || !passwordBox || !passwordInput) {
         return;
     }
 
-    // A. Loop through cart items to generate item card nodes dynamically
-    currentCart.forEach((item, index) => {
-        const itemCostTotal = item.price * item.quantity;
-        runningSubtotal += itemCostTotal;
+    const client = window.supabaseClient;
 
-        const formattedPrice = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(itemCostTotal);
+    let loggedIn = false;
 
-        targetSummaryContainer.insertAdjacentHTML('beforeend', 
-            '<div class="checkout-item-card" style="display: flex; gap: 16px; padding: 12px 0; border-bottom: 1px solid #eee; align-items: center;">' +
-                '<img src="' + item.image + '" alt="' + item.name + '" style="width: 55px; height: 55px; object-fit: cover; border-radius: 6px; border: 1px solid #ddd;">' +
-                '<div style="flex-grow: 1;">' +
-                    '<h4 style="margin: 0 0 2px; font-size: 0.9rem; color: #111;">' + item.name + '</h4>' +
-                    '<p style="margin: 0 0 4px; font-size: 0.75rem; color: #666;">Size: US ' + item.size + '</p>' +
-                    '<div class="checkout-qty-control" style="display:flex; align-items:center; gap:8px;">' +
-                        '<button type="button" onclick="modifyCheckoutQty(' + index + ', -1)">-</button>' +
-                        '<span style="font-size:0.8rem; font-weight:bold;">' + item.quantity + '</span>' +
-                        '<button type="button" onclick="modifyCheckoutQty(' + index + ', 1)">+</button>' +
-                    '</div>' +
-                '</div>' +
-                '<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">' +
-                    '<button type="button" onclick="modifyCheckoutQty(' + index + ', -' + item.quantity + ')" class="checkout-item-delete-btn" aria-label="Delete item">&times;</button>' +
-                    '<span style="font-weight:600; font-size:0.9rem;">' + formattedPrice + '</span>' +
-                '</div>' +
-            '</div>'
-        );
-    });
+    if (client?.auth) {
+        try {
+            const { data, error } = await client.auth.getSession();
 
-    // B. Calculate Dynamic Geographic Shipping Costs based on form city string value
-    const cityInputText = document.getElementById('ship-city')?.value || "";
-    const freightConfig = computeGeographicShippingRate(cityInputText);
-    selectedDistanceRate = freightConfig.rate;
+            if (error) throw error;
 
-    const discountSum = runningSubtotal * activeCouponRate;
-    const qualifiesForFreeShipping = isUserDataValidated && (runningSubtotal >= freightConfig.minFree);
-    const finalShippingFee = qualifiesForFreeShipping ? 0 : selectedDistanceRate;
-    const grandTotalSum = (runningSubtotal - discountSum) + finalShippingFee;
-
-    const pesoFormatter = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
-
-    if (subtotalEl) subtotalEl.textContent = pesoFormatter.format(runningSubtotal);
-    
-    if (activeCouponRate > 0 && discountWrapper && discountEl) {
-        document.getElementById('active-coupon-label').textContent = (activeCouponRate * 100) + "%";
-        discountEl.textContent = "-" + pesoFormatter.format(discountSum);
-        discountWrapper.style.display = 'flex';
-    } else if (discountWrapper) {
-        discountWrapper.style.display = 'none';
-    }
-
-    if (shippingEl) {
-        if (!isUserDataValidated) {
-            shippingEl.textContent = freightConfig.text;
-            shippingEl.style.color = "#e67e22";
-        } else {
-            shippingEl.textContent = finalShippingFee === 0 ? "Free Shipping (Passed ₱" + freightConfig.minFree + ")" : pesoFormatter.format(finalShippingFee);
-            shippingEl.style.color = "#333";
+            loggedIn = Boolean(data.session?.user);
+        } catch (error) {
+            console.error(
+                'Unable to check checkout login status:',
+                error
+            );
         }
     }
-    if (grandTotalEl) grandTotalEl.textContent = pesoFormatter.format(grandTotalSum);
 
-    // Continuous safety verification recheck to toggle locks on every mutation loop
-    togglePayPalButtonContainerState();
-}
-window.renderCheckoutOrderSummary = renderCheckoutOrderSummary;
+    // Configure the checkbox for the customer's current session.
+    if (loggedIn) {
+        if (accountLabel) {
+            accountLabel.textContent =
+                'Save as my default delivery address';
+        }
 
-// ==========================================================================
-// 🚀 MOVED: ACCOUNT PRIVACY SELECTION ANIMATOR LISTENER
-// ==========================================================================
-// This code must be hooked into your main startup stack to handle checkboxes cleanly
-function initializeAccountOptInToggle() {
-    const accountCheckbox = document.getElementById('save-info-account-checkbox');
-    const passwordBox = document.getElementById('password-creation-box');
-    const passwordInput = document.getElementById('reg-password');
+        // A logged-in customer does not need to create another account.
+        accountCheckbox.checked = false;
+        passwordBox.style.display = 'none';
+        passwordInput.required = false;
+        passwordInput.value = '';
+    } else {
+        if (accountLabel) {
+            accountLabel.textContent =
+                'Save my details and create an account for future purchases';
+        }
 
-    if (accountCheckbox && passwordBox && passwordInput) {
-        accountCheckbox.addEventListener('change', () => {
-            if (accountCheckbox.checked) {
-                passwordBox.style.display = 'block';
-                passwordInput.setAttribute('required', 'true'); // Enforce input requirements if opting in
-            } else {
-                passwordBox.style.display = 'none';
-                passwordInput.removeAttribute('required');
-                passwordInput.value = ''; // Flush data fields clean out of memory if deselected
-            }
-        });
+        accountCheckbox.checked = false;
+        passwordBox.style.display = 'none';
+        passwordInput.required = false;
+        passwordInput.value = '';
     }
+
+       // Guests need a password only when they opt into account creation.
+    accountCheckbox.addEventListener('change', () => {
+        if (loggedIn) {
+            passwordBox.style.display = 'none';
+            passwordInput.required = false;
+            passwordInput.value = '';
+            return;
+        }
+
+        if (accountCheckbox.checked) {
+            passwordBox.style.display = 'block';
+            passwordInput.required = true;
+        } else {
+            passwordBox.style.display = 'none';
+            passwordInput.required = false;
+            passwordInput.value = '';
+        }
+    });
 }
-
-
+        
 // ==========================================================================
 // 6. EXPLICIT CHECKOUT FORM SUBMISSION
 // ==========================================================================
@@ -247,54 +710,41 @@ function initializeExplicitFormSubmission() {
     form.addEventListener('submit', (e) => {
         e.preventDefault();
 
-        if (!form.checkValidity()) {
-            form.reportValidity();
-            return;
+                if (form.checkValidity()) {
+            isUserDataValidated = true; 
+            
+            renderCheckoutOrderSummary(); 
+
+            if (paypalActionsRef) {
+                paypalActionsRef.enable(); 
+            }
+
+            // Clean button feedback only
+            if (saveBtn) {
+                saveBtn.textContent = "✅ DETAILS VERIFIED";
+                saveBtn.style.background = "#27ae60";
+            }
+
+            // FIX: Run the toggle to hide the form/instruction and show payment
+            togglePayPalButtonContainerState();
         }
-
-        // The delivery information has now been successfully verified.
-        isUserDataValidated = true;
-
-        // Recalculate subtotal, shipping and grand total.
-        renderCheckoutOrderSummary();
-
-        // Update confirmation button.
-        if (saveBtn) {
-            saveBtn.textContent = "✓ DETAILS VERIFIED";
-            saveBtn.style.background = "#27ae60";
-        }
-
-        // Unlock the payment section.
-        togglePayPalButtonContainerState(true);
-
-        // Render PayPal only after the checkout information is verified.
-        initializePayPalIntegration();
     });
 
-    // If the customer changes any checkout information after verification,
-    // require them to verify the information again.
     form.addEventListener('input', () => {
-        if (!isUserDataValidated) return;
+        if (isUserDataValidated) {
+            isUserDataValidated = false;
+            if (paypalActionsRef) paypalActionsRef.disable(); 
+            if (saveBtn) {
+                saveBtn.textContent = "RE-VERIFY UPDATED DETAILS";
+                saveBtn.style.background = "#d35400";
+            }
+            renderCheckoutOrderSummary();
 
-        isUserDataValidated = false;
-
-        if (paypalActionsRef) {
-            paypalActionsRef.disable();
+            // FIX: Run the toggle to hide payment and bring back form instructions
+            togglePayPalButtonContainerState();
         }
-
-        if (saveBtn) {
-            saveBtn.textContent = "RE-VERIFY UPDATED DETAILS";
-            saveBtn.style.background = "#d35400";
-        }
-
-        // Recalculate the checkout summary.
-        renderCheckoutOrderSummary();
-
-        // Hide payment again until the updated information is verified.
-        togglePayPalButtonContainerState(false);
     });
 }
-
 
 // ==========================================================================
 // 7. PAYMENT VISIBILITY STATE
@@ -418,100 +868,117 @@ function initializePayPalIntegration() {
         // --------------------------------------------------------------
         // CREATE PAYPAL ORDER
         // --------------------------------------------------------------
+        createOrder: async function(data, actions) {
+    try {
+        const currentCart =
+            typeof getFreshCartState === "function"
+                ? getFreshCartState()
+                : [];
 
-        createOrder: function(data, actions) {
+        if (!currentCart.length) {
+            alert("Your shopping cart is currently empty.");
+            throw new Error("Your shopping cart is empty.");
+        }
 
-            const grandTotalText =
-                document.getElementById('checkout-grand-total')?.textContent || "0";
+        // Get the shipping region selected on checkout.
+        const regionSelect = document.getElementById("ship-region");
+        const regionCode = regionSelect?.value || "";
 
-            const cleanGrandTotal =
-                parseFloat(
-                    grandTotalText.replace(/[^0-9.]/g, '')
-                ) || 0;
+        // Send the coupon only when the checkout currently considers it applied.
+        const couponCode =
+            typeof activeCouponRate !== "undefined" &&
+            activeCouponRate > 0
+                ? "WELCOME20"
+                : "";
 
-            if (cleanGrandTotal <= 0) {
-                alert("Cart is empty. Payment creation halted.");
+               const savedProfileRaw = localStorage.getItem("supabase_user_profile");
+        let shippingAddressPayload = null;
 
-                return actions.reject();
+        if (savedProfileRaw) {
+            try {
+                const profile = JSON.parse(savedProfileRaw);
+                shippingAddressPayload = {
+                    full_name: [profile.first_name, profile.last_name].filter(Boolean).join(' ') || "Valued Customer",
+                    address_line_1: [profile.ship_unit, profile.ship_street].filter(Boolean).join(' ') || "",
+                    address_line_2: profile.ship_brgy ? 'Brgy. ' + profile.ship_brgy : '',
+                    admin_area_2: profile.ship_city_name || "",
+                    admin_area_1: profile.ship_region_name || profile.ship_city_name || "",
+                    postal_code: profile.ship_zip || "",
+                    country_code: 'PH'
+                };
+            } catch (error) {
+                console.error("Failed to parse cached profile for shipping payload:", error);
             }
+        }
+       const response = await fetch("/api/orders", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                cartItems: currentCart,
+                regionCode,
+                couponCode,
+                shipping: shippingAddressPayload // Pass the formatted shipping payload to your backend
+            })
+        });
+        const orderData = await response.json();
 
-            /*
-             * TEMPORARY PAYMENT CONFIGURATION
-             *
-             * Your current PayPal SDK setup is configured for USD,
-             * so we are keeping the existing PHP -> USD conversion
-             * temporarily.
-             *
-             * We will replace this with proper PHP payment processing
-             * through server.js in the next step.
-             */
-
-            const calculatedTotalUsd =
-                (cleanGrandTotal / 56).toFixed(2);
-
-            console.log(
-                "💰 PayPal order amount:",
-                calculatedTotalUsd,
-                "USD"
+        if (!response.ok || !orderData.id) {
+            throw new Error(
+                orderData.error || "Could not create the PayPal order."
             );
+        }
 
-            return actions.order.create({
+        console.log("💰 Server-created PayPal order:", orderData.id);
 
-                purchase_units: [{
-                    amount: {
-                        currency_code: 'USD',
-                        value: calculatedTotalUsd
-                    }
-                }]
+        return orderData.id;
+    } catch (error) {
+        console.error("❌ PayPal order creation failed:", error);
+        alert("Unable to start PayPal checkout: " + error.message);
+        throw error;
+    }
+},
 
-            });
-        },
-
-
-        // --------------------------------------------------------------
+// --------------------------------------------------------------
         // PAYMENT APPROVED
         // --------------------------------------------------------------
 
-        onApprove: function(data, actions) {
+onApprove: async function(data, actions) {
+    try {
+        console.log(
+            "✅ PayPal approved. Verifying and capturing payment..."
+        );
 
-            console.log(
-                "💳 PayPal payment approved. Capturing transaction..."
-            );
+        const response = await fetch(
+            `/api/orders/${data.orderID}/capture`,
+            { method: "POST" }
+        );
 
-            return actions.order.capture()
+        const captureData = await response.json();
 
-                .then(function(details) {
+        if (
+    !response.ok ||
+    captureData.status !== 'COMPLETED' ||
+    !captureData.receiptToken
+    )   {
+    throw new Error(
+        captureData.error ||
+        'Payment or receipt confirmation could not be verified.'
+    );
+}
+localStorage.removeItem('user_shopping_cart');
 
-                    console.log(
-                        "✅ PayPal transaction captured successfully.",
-                        details
-                    );
+window.location.href =
+    'success.html?receipt=' +
+    encodeURIComponent(captureData.receiptToken);
 
-                    localStorage.removeItem('user_shopping_cart');
-
-                    const customerName =
-                        details?.payer?.name?.given_name || "Customer";
-
-                    alert(
-                        `Transaction approved! Thank you, ${customerName}.`
-                    );
-
-                    window.location.href = 'index.html';
-                })
-
-                .catch(function(error) {
-
-                    console.error(
-                        "❌ PayPal capture failed:",
-                        error
-                    );
-
-                    alert(
-                        "The PayPal payment could not be completed. Please try again."
-                    );
-                });
-        },
-
+        } catch (error) {
+        // This resolves the error by catching and handling anything that went wrong above
+        console.error("❌ Payment Verification Failed:", error);
+        alert("There was an issue processing your payment: " + error.message);
+}
+},
 
         // --------------------------------------------------------------
         // PAYMENT CANCELLED
@@ -563,3 +1030,40 @@ function initializePayPalIntegration() {
         );
     });
 }
+
+function togglePayPalButtonContainerState() {
+    const form = document.getElementById('checkout-registration-form'); // Your registration form container
+    const container = document.getElementById('paypal-button-container');
+    const cardForm = document.getElementById('paypal-card-form');
+    const lockText = document.getElementById('paypal-lock-instruction-text');
+    
+    if (!form) return;
+
+    if (form.checkValidity() && isUserDataValidated) {
+        // 1. COMPLETELY HIDE the registration form wrapper & warning text
+        form.style.display = "none";
+        if (lockText) lockText.style.display = "none";
+
+        // 2. SHOW the payment blocks by removing the hidden class
+        if (container) container.classList.remove('payment-hidden');
+        if (cardForm) cardForm.classList.remove('payment-hidden');
+        
+        if (paypalActionsRef) paypalActionsRef.enable();
+    } else {
+        // 1. RE-SHOW the form layout if edited or validation breaks
+        form.style.display = "block";
+        if (lockText) {
+            lockText.style.display = "block";
+            lockText.textContent = "Complete and submit the Registration Form to authorize payment.";
+        }
+
+        // 2. RE-HIDE the payment panels completely
+        if (container) container.classList.add('payment-hidden');
+        if (cardForm) container.classList.add('payment-hidden');
+        
+        if (paypalActionsRef) paypalActionsRef.disable();
+    }
+}
+
+// Ensure the window map remains intact across scripting files
+window.togglePayPalButtonContainerState = togglePayPalButtonContainerState;

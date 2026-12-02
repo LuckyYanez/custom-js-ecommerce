@@ -1,27 +1,45 @@
+require('dotenv').config();
+const { randomUUID } = require('crypto');
 const express = require('express');
 const cors = require('cors');
 const path = require('path'); 
 const productCatalog = require('./products.json');
-require('dotenv').config();
 const db = require('./db');
+
+const { createClient } = require('@supabase/supabase-js');
+
+const supabaseAdmin = createClient(
+    process.env.SUPABASE_URL,
+    process.env.SUPABASE_SECRET_KEY
+);
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// 🔐 ENV VALUES: Fallback strings protect from crash if your cloud configuration is sleeping
+// ???? ENV VALUES
 const PAYPAL_CLIENT_ID = process.env.PAYPAL_CLIENT_ID;
 const PAYPAL_SECRET = process.env.PAYPAL_SECRET;
-const PAYPAL_API = "https://api-m.sandbox.paypal.com"; 
+const PAYPAL_API = "https://api-m.sandbox.paypal.com";
 
 app.use(cors());
 app.use(express.json());
 
-// 🎫 HELPER: Internal asynchronous method generating secure transaction access tokens
+// ???? HELPER: Internal method generating secure transaction access tokens
 async function generatePayPalAccessToken() {
     try {
-        const auth = Buffer.from(`${PAYPAL_CLIENT_ID}:${PAYPAL_SECRET}`).toString("base64");
+        console.log("PayPal API:", PAYPAL_API);
+console.log("Client ID loaded:", Boolean(PAYPAL_CLIENT_ID));
+console.log("Client Secret loaded:", Boolean(PAYPAL_SECRET));
+console.log("Client ID length:", PAYPAL_CLIENT_ID?.length ?? 0);
+console.log("Client Secret length:", PAYPAL_SECRET?.length ?? 0);
+        if (!PAYPAL_CLIENT_ID || !PAYPAL_SECRET) {
+            console.error("??? CRITICAL: PAYPAL_CLIENT_ID or PAYPAL_SECRET environment keys are undefined.");
+            return null;
+        }
+
+        const auth = Buffer.from(`${PAYPAL_CLIENT_ID.trim()}:${PAYPAL_SECRET.trim()}`).toString("base64");
+        console.log("???? Contacting PayPal Sandbox for secure access token...");
         
-        console.log("🔄 Contacting PayPal Sandbox for secure access token...");
 
         const response = await fetch(`${PAYPAL_API}/v1/oauth2/token`, {
             method: "POST",
@@ -29,198 +47,538 @@ async function generatePayPalAccessToken() {
                 "Authorization": `Basic ${auth}`,
                 "Content-Type": "application/x-www-form-urlencoded"
             },
-            // 🟢 FIXED: Using URLSearchParams resolves the infinite hanging loop lock in Node fetch!
-            body: new URLSearchParams({
-                "grant_type": "client_credentials"
-            }).toString()
+            body: "grant_type=client_credentials"
         });
 
         if (!response.ok) {
             const errorText = await response.text();
-            console.error(`❌ PAYPAL AUTH REJECTION (${response.status}):`, errorText);
+            console.error(`??? PAYPAL AUTH REJECTION (${response.status}):`, errorText);
             return null;
         }
-
+        
         const data = await response.json();
-        console.log("✅ SUCCESS: Received fresh Access Token from PayPal.");
+        console.log("??? SUCCESS: Received fresh Access Token from PayPal.");
         return data.access_token;
     } catch (err) {
-        console.error("❌ ACCESS TOKEN EXCEPTION CRASH:", err);
+        console.error("??? ACCESS TOKEN EXCEPTION CRASH:", err.message);
         return null;
     }
 }
-
-// 📦 API ENDPOINT A: Create Order (Priority placement stops 405 error)
+// ------------------------------------------------------------------------
+// ???? API ENDPOINT A: Create Order (Enforces Strict Regional Matrices & Surcharges)
 app.post('/api/orders', async (req, res) => {
     try {
-        const { cartItems } = req.body;
+        const { cartItems, regionCode, couponCode, shipping } = req.body;
         
-        // 🛡️ CRITERIA 1: Check basic structure and array type
+        console.log("???? PayPal order request:", {
+            regionCode,
+            cartItemsReceived: Array.isArray(cartItems),
+            itemCount: Array.isArray(cartItems) ? cartItems.length : 0
+        });
+        
+        // ??????? CRITERIA 1: Check basic structure and array type
         if (!cartItems || !Array.isArray(cartItems) || cartItems.length === 0) {
-            console.error("❌ STATE REJECTION: Missing or malformed cartItems array.");
+            console.error("??? STATE REJECTION: Missing or malformed cartItems array.");
             return res.status(400).json({ error: "Cart validation failed: Missing or invalid cart content." });
         }
 
         let calculatedTotal = 0;
+        const validatedItems = [];
         
         // Loop through each item to perform data sanity checks
         for (const userItem of cartItems) {
             
-            // 🛡️ CRITERIA 2: Enforce strict parameter key verification
-            // Ensure no rogue attributes or missing base keys creep into the server layer
+            // ??????? CRITERIA 2: Enforce strict parameter key verification
             if (!userItem.id || !userItem.size || userItem.quantity === undefined) {
-                console.error("❌ STATE REJECTION: Item object structure is missing required parameters.");
+                console.error("??? STATE REJECTION: Item object structure is missing required parameters.");
                 return res.status(400).json({ error: "Cart validation failed: Item schema parameters are malformed." });
             }
 
-            // 🛡️ CRITERIA 3: Sanitize and enforce positive whole number integer limits on quantity
+            // ??????? CRITERIA 3: Sanitize and enforce positive whole number integer limits on quantity
             const itemQty = parseInt(userItem.quantity, 10);
             if (isNaN(itemQty) || itemQty <= 0) {
-                console.error(`❌ STATE REJECTION: Malicious or zero quantity submitted (${userItem.quantity}).`);
-                return res.status(400).json({ error: "Cart validation failed: Product quantity must be a positive whole number integer." });
+                console.error(`??? STATE REJECTION: Malicious or zero quantity submitted (${userItem.quantity}).`);
+                return res.status(400).json({ error: "Cart validation failed: Product quantity must be a positive integer." });
             }
 
             // Look up the product in our trusted products.json file using its ID
             const trueProduct = productCatalog.find(p => p.id === userItem.id);
-            
             if (!trueProduct) {
-                console.error(`❌ STATE REJECTION: Submitted Product ID (${userItem.id}) does not exist in master catalog.`);
+                console.error(`??? STATE REJECTION: Submitted Product ID (${userItem.id}) does not exist in master catalog.`);
                 return res.status(400).json({ error: "Cart validation failed: One or more selected items are invalid." });
             }
 
-            // 🛡️ CRITERIA 4: Validate parameters match static catalog conditions (e.g., Size verification)
-            // If your products.json contains an array of available stock sizes, cross-reference it here:
-            // Example layout rule: if (trueProduct.sizes && !trueProduct.sizes.includes(userItem.size)) { ... }
-            
             // Calculate true unit cost mapping out active discount sale properties
             let finalUnitPrice = trueProduct.price;
             if (trueProduct.isOnSale && trueProduct.saleDiscountPercentage) {
                 finalUnitPrice = trueProduct.price * (1 - (trueProduct.saleDiscountPercentage / 100));
             }
+
+            // Size Surcharge Logic Integration
+            let sizeSurcharge = 0;
+            if (trueProduct.sizes && Array.isArray(trueProduct.sizes)) {
+                const matchedSizeObj = trueProduct.sizes.find(s => String(s.size) === String(userItem.size));
+                if (matchedSizeObj && matchedSizeObj.surcharge) {
+                    sizeSurcharge = parseFloat(matchedSizeObj.surcharge);
+                }
+            }
             
-            // Add securely calculated product row costs together
-            calculatedTotal += finalUnitPrice * itemQty;
+            const finalItemUnitPrice = Number(
+    (finalUnitPrice + sizeSurcharge).toFixed(2)
+);
+
+calculatedTotal += finalItemUnitPrice * itemQty;
+
+validatedItems.push({
+    product_id: String(trueProduct.id),
+    product_name: String(
+        trueProduct.name ||
+        trueProduct.title ||
+        userItem.name ||
+        trueProduct.id
+    ),
+    size: String(userItem.size),
+    quantity: itemQty,
+    unit_price: finalItemUnitPrice
+});
         }
 
-        // 🛡️ CRITERIA 5: Prevent logical arithmetic underflows
+        // ??????? CRITERIA 4: Prevent logical arithmetic underflows
         if (calculatedTotal <= 0) {
-            console.error("❌ STATE REJECTION: Resulting total calculation is zero or negative.");
+            console.error("??? STATE REJECTION: Resulting total calculation is zero or negative.");
             return res.status(400).json({ error: "Cart validation failed: Total checkout value must be greater than 0 PHP." });
         }
 
-        const finalAmountString = calculatedTotal.toFixed(2);
-        console.log(`🛒 Validation Passed. Total to charge securely verified: ₱${finalAmountString}`);
+        // ====================================================================
+        // ???? FIXED: STRICT REGIONAL LOGISTICS VALIDATION LAYER
+        // ====================================================================
+        let computedShippingFee = 0;
+        const freeShippingThreshold = 5000;
+        const serverShippingRates = {
+            "130000000": 100, // National Capital Region
+            "040000000": 140, // Region IV-A CALABARZON
+            "030000000": 150, // Region III Central Luzon
+            "170000000": 220, // MIMAROPA Region
+            "010000000": 180, // Region I Ilocos
+            "020000000": 180, // Region II Cagayan Valley
+            "050000000": 190, // Region V Bicol
+            "140000000": 190, // Cordillera Administrative Region
+            "060000000": 250, // Region VI Western Visayas
+            "070000000": 250, // Region VII Central Visayas
+            "080000000": 260, // Region VIII Eastern Visayas
+            "090000000": 300, // Region IX Zamboanga Peninsula
+            "100000000": 300, // Region X Northern Mindanao
+            "110000000": 300, // Region XI Davao Region
+            "120000000": 310, // Region XII SOCCSKSARGEN
+            "160000000": 320, // Region XIII Caraga
+            "150000000": 320  // BARMM Muslim Mindanao
+        };
 
-        // Generate PayPal Access token
-        const accessToken = await generatePayPalAccessToken();
-        if (!accessToken) return res.status(500).json({ error: "Failed to authenticate with PayPal." });
-
-        console.log("🔄 Transmitting secure transactional payload directly to PayPal...");
-        const response = await fetch(`${PAYPAL_API}/v2/checkout/orders`, {
-            method: "POST",
-            headers: {
-                "Authorization": `Bearer ${accessToken}`,
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                intent: "CAPTURE",
-                purchase_units: [{
-                    amount: {
-                        currency_code: "PHP",
-                        value: finalAmountString
-                    }
-                }]
-            })
-        });
-
-        const orderData = await response.json();
-        
-        if (!response.ok) {
-            console.error("❌ PAYPAL ORDER CREATION REFUSED:", orderData);
-            return res.status(response.status).json(orderData);
+        // If the regional parameter is missing or completely unmapped, refuse the order context entry
+        if (!regionCode || serverShippingRates[regionCode] === undefined) {
+            console.error(`??? REGION SCHEMA REJECTION: Refusing malformed or unmapped regionCode parameter: "${regionCode}"`);
+            return res.status(400).json({ 
+                error: "Cart validation failed: A valid shipping destination region code is required to authorize order values." 
+            });
         }
 
-        console.log(`🎉 SUCCESS: Generated Secure Order tracking token: ${orderData.id}`);
-        res.json(orderData);
+        // Apply true geographic cost parameters or check if they cleared the 5k free freight gate
+// Keep your existing free-shipping rule:
+// Shipping eligibility is based on the product subtotal BEFORE discount.
+computedShippingFee =
+    calculatedTotal >= freeShippingThreshold
+        ? 0
+        : serverShippingRates[regionCode];
+
+// Validate the coupon on the server.
+const normalizedCouponCode = String(couponCode || "")
+    .trim()
+    .toUpperCase();
+
+let discountAmount = 0;
+
+if (normalizedCouponCode === "WELCOME20") {
+    discountAmount = calculatedTotal * 0.20;
+}
+
+// Calculate the discounted product subtotal.
+const discountedSubtotal = Math.max(
+    0,
+    calculatedTotal - discountAmount
+);
+
+// Shipping is added after the coupon discount.
+const grandFinalTotal = (
+    discountedSubtotal + computedShippingFee
+).toFixed(2);
+
+console.log("???? PayPal total calculation:", {
+    originalSubtotal: calculatedTotal.toFixed(2),
+    couponCode: normalizedCouponCode || "(none)",
+    discount: discountAmount.toFixed(2),
+    shipping: computedShippingFee.toFixed(2),
+    grandTotal: grandFinalTotal
+});
+const accessToken = await generatePayPalAccessToken();
+
+if (!accessToken) {
+    console.error("??? ACCESS TOKEN GENERATION FAILED!");
+    return res.status(500).json({
+        error: "Failed to authenticate with PayPal."
+    });
+}
+
+const response = await fetch(`${PAYPAL_API}/v2/checkout/orders`, {
+    method: "POST",
+    headers: {
+        "Authorization": `Bearer ${accessToken}`,
+        "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+        intent: "CAPTURE",
+        purchase_units: [{
+            amount: {
+                currency_code: "PHP",
+                value: grandFinalTotal,
+                breakdown: {
+                    item_total: {
+                        currency_code: "PHP",
+                        value: discountedSubtotal.toFixed(2)
+                    },
+                    shipping: {
+                        currency_code: "PHP",
+                        value: computedShippingFee.toFixed(2)
+                    }
+                }
+            },
+          ...(shipping && {
+            shipping: {
+                type: "SHIPPING",
+                name: {
+                    full_name: shipping.full_name
+                },
+                address: {
+                    address_line_1: shipping.address_line_1,
+                    address_line_2: shipping.address_line_2 || "",
+                    admin_area_2: shipping.admin_area_2,
+                    admin_area_1: shipping.admin_area_1,
+                    postal_code: shipping.postal_code,
+                    country_code: shipping.country_code || "PH"
+                }
+            }
+        })
+    }],
+    // ??? ADD THIS BLOCK: Overrides PayPal's defaults to force your provided address layout
+    application_context: {
+        shipping_preference: "GET_FROM_FILE"
+    }
+})  
+});
+
+       const orderData = await response.json();
+
+if (!response.ok) {
+    console.error("??? PAYPAL ORDER CREATION REFUSED:", orderData);
+    return res.status(response.status).json(orderData);
+}
+
+// Save the order and its products before allowing checkout to continue.
+const databaseOrderId = randomUUID();
+const receiptToken = randomUUID();
+const now = new Date().toISOString();
+
+const { error: orderInsertError } = await supabaseAdmin
+    .from('orders')
+    .insert({
+        id: databaseOrderId,
+        paypal_order_id: orderData.id,
+        receipt_token: receiptToken,
+        status: 'PENDING',
+        currency: 'PHP',
+        subtotal: Number(calculatedTotal.toFixed(2)),
+        discount_amount: Number(discountAmount.toFixed(2)),
+        shipping_cost: Number(computedShippingFee.toFixed(2)),
+        total: Number(grandFinalTotal),
+        created_at: now,
+        updated_at: now
+    });
+
+if (orderInsertError) {
+    console.error('??? SUPABASE ORDER INSERT FAILED:', orderInsertError);
+    return res.status(500).json({
+        error: 'The order could not be saved. Please contact support before retrying payment.'
+    });
+}
+
+const orderItemsToInsert = validatedItems.map(item => ({
+    id: randomUUID(),
+    order_id: databaseOrderId,
+    product_id: item.product_id,
+    product_name: item.product_name,
+    size: item.size,
+    quantity: item.quantity,
+    unit_price: item.unit_price,
+    created_at: now
+}));
+
+const { error: itemsInsertError } = await supabaseAdmin
+    .from('order_items')
+    .insert(orderItemsToInsert);
+
+if (itemsInsertError) {
+    console.error('??? SUPABASE ORDER ITEMS INSERT FAILED:', itemsInsertError);
+
+    // Remove the incomplete order record. Payment has not been captured yet.
+    const { error: cleanupError } = await supabaseAdmin
+        .from('orders')
+        .delete()
+        .eq('id', databaseOrderId);
+
+    if (cleanupError) {
+        console.error('??? FAILED TO CLEAN UP INCOMPLETE ORDER:', cleanupError);
+    }
+
+    return res.status(500).json({
+        error: 'The order items could not be saved. Payment has not been captured by this endpoint.'
+    });
+}
+
+console.log('??? SUPABASE ORDER SAVED:', databaseOrderId);
+console.log('??? SUPABASE ORDER ITEMS SAVED:', orderItemsToInsert.length);
+console.log(`???? SUCCESS: Generated PayPal order ID: ${orderData.id}`);
+
+res.json(orderData);
     } catch (err) {
-        console.error("❌ CRITICAL EXCEPTION INSIDE VALIDATED /api/orders LOOP:", err.message);
+        console.error("??? CRITICAL EXCEPTION INSIDE VALIDATED /api/orders LOOP:", err.message);
         res.status(500).json({ error: err.message });
     }
 });
 
-// 📦 API ENDPOINT B: Capture Order (Priority placement ensures clean data handoffs)
+
+// ------------------------------------------------------------------------
+// ???? API ENDPOINT B: Capture Order
+// ------------------------------------------------------------------------
 app.post('/api/orders/:orderId/capture', async (req, res) => {
-    for (const userItem of cartItems) {
-    const trueProduct = productCatalog.find(p => p.id === userItem.id);
-    
-    if (!trueProduct) {
-        return res.status(400).json({ error: "Product not found" });
-    }
+    try {
+        const { orderId } = req.params;
 
-    // 1. Calculate true unit cost mapping out active discount sale properties
-    let finalUnitPrice = trueProduct.price;
-    if (trueProduct.isOnSale && trueProduct.saleDiscountPercentage) {
-        finalUnitPrice = trueProduct.price * (1 - (trueProduct.saleDiscountPercentage / 100));
-    }
+        console.log(`???? Received capture instruction for Order ID: ${orderId}`);
 
-    // 2. 🟢 SECURE ADDITION: Find the matching size object and grab its surcharge value
-    let sizeSurcharge = 0;
-    if (trueProduct.sizes && Array.isArray(trueProduct.sizes)) {
-        const matchedSizeObj = trueProduct.sizes.find(s => s.size === userItem.size);
-        if (matchedSizeObj && matchedSizeObj.surcharge) {
-            sizeSurcharge = parseFloat(matchedSizeObj.surcharge);
+        // Find the matching order saved by Endpoint A.
+        const { data: savedOrder, error: lookupError } = await supabaseAdmin
+            .from('orders')
+            .select('id, paypal_order_id, total, currency, status, receipt_token')
+            .eq('paypal_order_id', orderId)
+            .maybeSingle();
+
+        if (lookupError) {
+            console.error('??? SUPABASE ORDER LOOKUP FAILED:', lookupError);
+            return res.status(500).json({
+                error: 'Could not verify the saved order.'
+            });
         }
-    }
 
-    // 3. Add securely calculated base cost + size surcharge multiplied by quantity
-    calculatedTotal += (finalUnitPrice + sizeSurcharge) * parseInt(userItem.quantity, 10);
+        if (!savedOrder) {
+            console.error('??? NO SAVED ORDER FOUND FOR PAYPAL ID:', orderId);
+            return res.status(404).json({
+                error: 'No matching saved order was found. Payment was not captured by this request.'
+            });
+        }
+
+        // Do not try to capture an order already marked completed in our database.
+        if (savedOrder.status === 'COMPLETED') {
+            return res.json({
+                status: 'COMPLETED',
+                databaseOrderId: savedOrder.id,
+                receiptToken: savedOrder.receipt_token,
+                message: 'This order has already been completed.'
+            });
+        }
+
+        const accessToken = await generatePayPalAccessToken();
+
+        if (!accessToken) {
+            console.error("??? ACCESS TOKEN GENERATION FAILED!");
+            return res.status(500).json({
+                error: "Failed to authenticate with PayPal."
+            });
+        }
+
+        const response = await fetch(
+            `${PAYPAL_API}/v2/checkout/orders/${orderId}/capture`,
+            {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${accessToken}`,
+                    "Content-Type": "application/json"
+                }
+            }
+        );
+
+        const captureData = await response.json();
+
+        if (!response.ok) {
+            console.error("??? PAYPAL CAPTURE ENGINE REJECTION:", captureData);
+            return res.status(response.status).json(captureData);
+        }
+
+        // Only mark the order completed when PayPal confirms a completed capture.
+        const completedCapture = captureData.purchase_units
+            ?.flatMap(unit => unit.payments?.captures || [])
+            .find(capture => capture.status === 'COMPLETED');
+
+        if (captureData.status !== 'COMPLETED' || !completedCapture) {
+            console.error('??? PAYPAL HAS NOT CONFIRMED A COMPLETED CAPTURE:', captureData);
+            return res.status(409).json({
+                error: 'PayPal has not confirmed a completed payment.',
+                status: captureData.status
+            });
+        }
+
+        // Verify the captured amount and currency against the saved order.
+        const capturedAmount = Number(completedCapture.amount?.value);
+        const expectedAmount = Number(savedOrder.total);
+        const capturedCurrency = completedCapture.amount?.currency_code;
+
+        if (
+            !Number.isFinite(capturedAmount) ||
+            Math.abs(capturedAmount - expectedAmount) > 0.001 ||
+            capturedCurrency !== savedOrder.currency
+        ) {
+            console.error('??? CAPTURE AMOUNT/CURRENCY MISMATCH:', {
+                expectedAmount,
+                expectedCurrency: savedOrder.currency,
+                capturedAmount,
+                capturedCurrency,
+                orderId
+            });
+
+            return res.status(409).json({
+                error: 'The captured payment does not match the saved order. Please contact support; do not pay again.'
+            });
+        }
+
+        // Payment is confirmed. Update the existing order instead of inserting a duplicate.
+        const { error: updateError } = await supabaseAdmin
+            .from('orders')
+            .update({
+                status: 'COMPLETED',
+                updated_at: new Date().toISOString()
+            })
+            .eq('id', savedOrder.id);
+
+        if (updateError) {
+            console.error('??? PAYMENT CAPTURED BUT ORDER UPDATE FAILED:', updateError);
+
+            return res.status(500).json({
+                error: 'PayPal captured the payment, but the order status could not be updated. Do not pay again; contact support.',
+                paymentCaptured: true,
+                databaseOrderId: savedOrder.id
+            });
+        }
+
+        console.log(`???? SUCCESS: PayPal captured order ${orderId}`);
+        console.log(`??? SUPABASE ORDER MARKED COMPLETED: ${savedOrder.id}`);
+
+        res.json({
+            ...captureData,
+            databaseOrderId: savedOrder.id,
+            receiptToken: savedOrder.receipt_token
+        });
+
+    } catch (err) {
+        console.error("??? CRITICAL CAPTURE SERVER ERROR:", err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+//Receipt Retrieval Endpoint
+app.get('/api/orders/receipt/:receiptToken', async (req, res) => {
+    try {
+        const { receiptToken } = req.params;
+
+        if (!receiptToken) {
+            return res.status(400).json({
+                error: 'A receipt token is required.'
+            });
+        }
+
+        const { data: order, error } = await supabaseAdmin
+            .from('orders')
+            .select(`
+                id,
+                status,
+                currency,
+                subtotal,
+                discount_amount,
+                shipping_cost,
+                total,
+                created_at,
+                order_items (
+                    product_id,
+                    product_name,
+                    size,
+                    quantity,
+                    unit_price
+                )
+            `)
+            .eq('receipt_token', receiptToken)
+            .maybeSingle();
+
+        if (error) {
+            console.error('??? RECEIPT LOOKUP FAILED:', error);
+            return res.status(500).json({
+                error: 'Unable to retrieve the receipt.'
+            });
+        }
+
+        if (!order) {
+            return res.status(404).json({
+                error: 'Receipt not found. Please check your receipt link.'
+            });
+        }
+
+        res.json(order);
+    } catch (err) {
+        console.error('??? RECEIPT ENDPOINT ERROR:', err.message);
+        res.status(500).json({
+            error: 'An unexpected error occurred while loading the receipt.'
+        });
+    }
+});
+// ------------------------------------------------------------------------
+// ???? NEW INTERNAL PROXY API: Bypasses browser-level CORS errors completely
+// ------------------------------------------------------------------------
+app.get('${PSGC_API}/regions', async (req, res) => {
+    try {
+        const response = await fetch("https://buonzz.com");
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        res.json(data);
+    } catch (err) {
+        res.status(502).json({ error: "Failed to stream geographic location arrays." });
+    }
+});
+
+app.get('${PSGC_API}/regions/:regionId/cities', async (req, res) => {
+    try {
+        const { regionId } = req.params;
+        const response = await fetch(`https://buonzz.com/${regionId}/cities`);
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        res.json(data);
+    } catch (err) {
+    res.status(502).json({ error: "Failed to stream regional cities data maps." });
 }
-  try {
-    const { orderId } = req.params;
-    console.log(`📥 Received capture instruction for Order ID: ${orderId}`);
-    const accessToken = await generatePayPalAccessToken();
-
-    if (!accessToken) {
-      console.log("❌ ACCESS TOKEN GENERATION FAILED!");
-      return res.status(500).json({ error: "Failed to authenticate with PayPal." });
-    }
-
-    const response = await fetch(`${PAYPAL_API}/v2/checkout/orders/${orderId}/capture`, {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${accessToken}`,
-        "Content-Type": "application/json"
-      }
-    });
-
-    const captureData = await response.json();
-    
-    if (!response.ok) {
-      console.error("❌ PAYPAL CAPTURE ENGINE REJECTION:", captureData);
-      return res.status(response.status).json(captureData);
-    }
-
-    console.log(`💰 SUCCESS: Funds cleanly captured for order reference ${orderId}!`);
-    res.json(captureData);
-
-  } catch (err) {
-    console.error("❌ CRITICAL CAPTURE SERVER ERROR:", err.message);
-    res.status(500).json({ error: err.message });
-  }
 });
-
 // ------------------------------------------------------------------------
-// 🛑 STATIC ASSETS LAYER (Positioned below APIs so routing hooks take priority)
+// ???? STATIC ASSETS LAYER (Kept safely at the bottommost part)
 // ------------------------------------------------------------------------
-
 app.use(express.static(__dirname));
-
 app.get('/', (req, res) => {
-    res.sendFile(path.join(__dirname, 'index.html'));
+res.sendFile(path.join(__dirname, 'index.html'));
 });
-
 app.get('/account', (req, res) => {
-    res.sendFile(path.join(__dirname, 'account.html'));
+res.sendFile(path.join(__dirname, 'account.html'));
 });
-
-app.listen(PORT, () => console.log(`🚀 Success: Server listening cleanly on active port ${PORT}`));
+app.listen(PORT, () => console.log(`???? Success: Server listening cleanly on active port ${PORT}`));

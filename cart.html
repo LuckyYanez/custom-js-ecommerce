@@ -11,6 +11,88 @@
     <div id="cart-items-container" class="cart-items-content" style="flex-grow: 1; overflow-y: auto; padding-right: 5px;"></div>
 
     <!-- Drawer Footer, Totals, and Checkout Triggers -->
+<div style="border-top: 1px solid #eee; padding-top: 15px; margin-top: 15px;">
+
+
+
+
+<!-- Existing Subtotal -->
+<div style="display:flex; justify-content:space-between;
+            margin-bottom:10px; padding:0 20px;
+            font-size:1.1rem; font-weight:bold;">
+    <span>Subtotal:</span>
+    <span id="cart-subtotal-display">???0.00</span>
+</div>
+
+    <!-- Delivery Address and Shipping -->
+    <div id="cart-delivery-info"
+         style="padding: 0 20px; min-height: 76px; margin-bottom: 18px;">
+
+        <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+            <strong>Delivering to</strong>
+<a id="cart-edit-address-link"
+   href="account.html"
+   style="display:none; margin-left:auto; font-size:0.85rem;">
+    Edit
+</a>
+        </div>
+
+        <div id="cart-delivery-address"
+             class="cart-delivery-address">
+            Sign in to view your saved delivery address.
+        </div>
+
+        <div style="display:flex; justify-content:space-between; margin-top:8px;">
+            <span>Shipping fee:</span>
+            <span id="cart-shipping-fee">???</span>
+        </div>
+    </div>
+
+    <!-- New Grand Total -->
+<div style="display:flex; justify-content:space-between;
+            margin-bottom:20px; padding:0 20px;
+            font-size:1.15rem; font-weight:bold;
+            border-top:1px solid #ddd; padding-top:12px;">
+    <span>Grand Total:</span>
+    <span id="cart-grand-total-display">???0.00</span>
+</div>
+
+
+
+        <!-- ???? Official PayPal Iframe Mounting Spot -->
+              <!-- Express Checkout -->
+        <div id="digital-wallet-buttons-container" style="margin-bottom: 15px;">
+            <h4 style="margin: 15px 5px 10px; padding: 0 20px; font-size: 0.9rem;">
+                Express Checkout
+            </h4>
+
+            <!-- Guest login prompt -->
+            <div id="express-login-prompt" style="display: none; text-align: center; padding: 10px 20px; font-size: 0.85rem;">
+                <span>Please </span>
+                <a href="/account.html" style="color: #2424a5; font-weight: bold; text-decoration: underline;">
+                    log in to your account
+                </a>
+                <span> to use Express Checkout.</span>
+            </div>
+
+            <!-- PayPal buttons and guest overlay -->
+            <div id="express-checkout-area" class="express-checkout-locked"
+                 style="position: relative; overflow: hidden; min-height: 55px;">
+
+                <div id="paypal-express-cart-mount-point"></div>
+                <div id="paypal-button-container" style="margin-top: 15px; padding: 0 20px;"></div>
+
+                <!-- Covers the buttons when the user is a guest -->
+                <div id="express-checkout-overlay"
+                     style="position: absolute; inset: 0; z-index: 10; cursor: not-allowed; display: block;">
+                </div>
+            </div>
+
+            <h4 style="display: flex; align-items: center; margin: 15px 5px 0; padding: 0 20px; font-size: 0.9rem;">
+                Or
+            </h4>
+
+    <!-- Drawer Footer, Totals, and Checkout Triggers -->
     <div style="border-top: 1px solid #eee; padding-top: 15px; margin-top: 15px;">
         <div style="display: flex; justify-content: space-between; margin-bottom:20px; padding:0 20px; font-size: 1.1rem; font-weight: bold;">
             <span>Subtotal:</span>
@@ -32,3 +114,11 @@
         <div style="margin-top:3px; font-size:0.6rem; position:relative; color: #2424a5; font-family: 'MonaSans', Arial, sans-serif;">🛈 Apply coupons and save account info</div>
     </div>
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://www.paypal.com/sdk/js?client-id=AYSF7qwzaeCE-aw56_3hRv8-NS1EfWMdIID2mU2hu6Q2DI0oS_F9YmdkOblf6vcqannNrsNKxBukd9m7&currency=PHP&components=buttons,hosted-fields"></script>
+<script src="supabase-config.js"></script>
+<script src="payments.js"></script>
+<script src="product-detail.js"></script>
+<script src="cart.js"></script>
+<script src="checkout.js"></script>

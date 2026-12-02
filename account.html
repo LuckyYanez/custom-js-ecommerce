@@ -10,6 +10,7 @@
 
     <!-- Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-config.js"></script>
 </head>
 
 <body>
@@ -104,113 +105,97 @@
 
 
                 <!-- CREATE ACCOUNT -->
-                <section id="signup-section" class="account-card">
+    <form id="signup-form">
+  <div class="form-group">
+    <label for="signup-first-name">First Name *</label>
+    <input type="text" id="signup-first-name" class="form-input"
+           placeholder="First name" autocomplete="given-name" required>
+  </div>
 
-                    <h2>Create an Account</h2>
+  <div class="form-group">
+    <label for="signup-last-name">Last Name *</label>
+    <input type="text" id="signup-last-name" class="form-input"
+           placeholder="Last name" autocomplete="family-name" required>
+  </div>
 
-                    <p>
-                        Create an account to save your information for future purchases.
-                    </p>
+  <div class="form-group">
+    <label for="signup-email">Email *</label>
+    <input type="email" id="signup-email" class="form-input"
+           placeholder="Email address" autocomplete="email" required>
+  </div>
 
-                    <form id="signup-form">
+  <div class="form-group">
+    <label for="signup-phone">Phone Number *</label>
+    <input type="tel" id="signup-phone" class="form-input"
+           placeholder="e.g. 09XXXXXXXXX" autocomplete="tel" required>
+  </div>
 
-                        <div class="form-group">
-                            <label for="signup-first-name">First Name</label>
+  <div class="form-group">
+    <label for="signup-password">Password *</label>
+    <div class="password-wrapper">
+      <input type="password" id="signup-password" class="form-input"
+             placeholder="At least 8 characters"
+             minlength="8" autocomplete="new-password" required>
+      <button type="button" class="password-toggle"
+              id="signup-password-toggle">Show</button>
+    </div>
+    <small class="password-help">
+      Your password must contain at least 8 characters.
+    </small>
+  </div>
 
-                            <input
-                                type="text"
-                                id="signup-first-name"
-                                class="form-input"
-                                placeholder="First name"
-                                required
-                            >
-                        </div>
+  <h3>Default Delivery Address</h3>
 
+  <div class="form-group">
+    <label for="signup-ship-unit">House / Unit / Building *</label>
+    <input type="text" id="signup-ship-unit" class="form-input"
+           autocomplete="address-line2" required>
+  </div>
 
-                        <div class="form-group">
-                            <label for="signup-last-name">Last Name</label>
+  <div class="form-group">
+    <label for="signup-ship-street">Street *</label>
+    <input type="text" id="signup-ship-street" class="form-input"
+           autocomplete="address-line1" required>
+  </div>
 
-                            <input
-                                type="text"
-                                id="signup-last-name"
-                                class="form-input"
-                                placeholder="Last name"
-                                required
-                            >
-                        </div>
+  <div class="form-group">
+    <label for="signup-ship-brgy">Barangay *</label>
+    <input type="text" id="signup-ship-brgy" class="form-input" required>
+  </div>
 
+  <div class="form-group">
+    <label for="signup-ship-zip">ZIP Code *</label>
+    <input type="text" id="signup-ship-zip" class="form-input"
+           inputmode="numeric" autocomplete="postal-code" required>
+  </div>
 
-                        <div class="form-group">
-                            <label for="signup-email">Email</label>
+  <div class="form-group">
+    <label for="signup-ship-region">Region *</label>
+    <select id="signup-ship-region" class="form-input" required>
+      <option value="">Loading regions...</option>
+    </select>
+  </div>
 
-                            <input
-                                type="email"
-                                id="signup-email"
-                                class="form-input"
-                                placeholder="Email address"
-                                required
-                            >
-                        </div>
+  <div class="form-group">
+    <label for="signup-ship-city">City / Municipality *</label>
+    <select id="signup-ship-city" class="form-input" required disabled>
+      <option value="">Select region first</option>
+    </select>
+  </div>
 
+  <div class="marketing-option">
+    <input type="checkbox" id="marketing-opt-in">
+    <label for="marketing-opt-in">
+      I'd like to receive promotional emails, exclusive offers, and product updates.
+    </label>
+  </div>
 
-                        <div class="form-group">
-                            <label for="signup-password">Password</label>
+  <button type="submit" id="signup-btn" class="account-button">
+    Create Account
+  </button>
+</form>
 
-                            <div class="password-wrapper">
-                                <input
-                                    type="password"
-                                    id="signup-password"
-                                    class="form-input"
-                                    placeholder="At least 8 characters"
-                                    minlength="8"
-                                    required
-                                >
-
-                                <button
-                                    type="button"
-                                    class="password-toggle"
-                                    id="signup-password-toggle"
-                                >
-                                    Show
-                                </button>
-                            </div>
-
-                            <small class="password-help">
-                                Your password must contain at least 8 characters.
-                            </small>
-                        </div>
-
-
-                        <!-- MARKETING OPT-IN -->
-                        <div class="marketing-option">
-
-                            <input
-                                type="checkbox"
-                                id="marketing-opt-in"
-                            >
-
-                            <label for="marketing-opt-in">
-                                I'd like to receive promotional emails, exclusive offers,
-                                and product updates.
-                            </label>
-
-                        </div>
-
-
-                        <button
-                            type="submit"
-                            id="signup-btn"
-                            class="account-button"
-                        >
-                            Create Account
-                        </button>
-
-                    </form>
-
-                    <p id="signup-message" class="account-message"></p>
-
-                </section>
-
+<p id="signup-message" class="account-message"></p>
             </div>
 
 
@@ -254,41 +239,108 @@
 
 
                 <!-- FUTURE PROFILE SECTION -->
-                <section class="account-card">
+       <section class="account-card" id="profile-card-container">
 
                     <h2>Profile</h2>
 
-                    <p>
-                        Your saved personal information will appear here.
-                    </p>
+                    <div id="profile-display-view">
+                        <p><strong>First Name:</strong> <span id="display-first-name">Loading...</span></p>
+                        <p><strong>Last Name:</strong> <span id="display-last-name">Loading...</span></p>
+                        <p><strong>Phone:</strong> <span id="account-phone">Loading...</span></p>
+                        
+                        <button
+                            type="button"
+                            class="secondary-account-button"
+                            id="edit-profile-btn"
+                            style="margin-top: 10px;"
+                        >
+                            Edit Profile
+                        </button>
+                    </div>
 
-                    <button
-                        type="button"
-                        class="secondary-account-button"
-                        id="edit-profile-btn"
-                    >
-                        Edit Profile
-                    </button>
+                    <!-- Hidden Edit Wrapper Form -->
+                    <form id="profile-edit-form" style="display: none; margin-top: 15px;">
+                        <div class="form-group">
+                            <label for="edit-first-name">First Name *</label>
+                            <input type="text" id="edit-first-name" class="form-input" required>
+                        </div>
+                        <div class="form-group" style="margin-top: 10px;">
+                            <label for="edit-last-name">Last Name *</label>
+                            <input type="text" id="edit-last-name" class="form-input" required>
+                        </div>
+                        <div class="form-group">
+                        <label for="edit-phone">Phone Number *</label>
+                        <input type="tel" id="edit-phone" class= "form-input" placeholder="e.g. 09XXXXXXXXX" autocomplete= "tel" required></div>
+                        <div class="form-group">
+                        <div style="display: flex; gap: 10px; margin-top: 15px;">
+                            <button type="submit" id="save-profile-btn" class="secondary-account-button" style="background: #27ae60; color: #fff; border-color: #27ae60;">Save Changes</button>
+                            <button type="button" id="cancel-profile-btn" class="secondary-account-button" style="background: #e74c3c; color: #fff; border-color: #e74c3c;">Cancel</button>
+                        </div>
+                        <p id="profile-edit-message" class="account-message" style="margin-top: 10px; font-weight: bold;"></p>
+                    </form>
 
                 </section>
 
 
-                <!-- FUTURE ADDRESS SECTION -->
-                <section class="account-card">
+              <!-- SAVED ADDRESS SECTION -->
+                <section class="account-card" id="address-card-container">
 
-                    <h2>Saved Addresses</h2>
+                    <h2>Saved Shipping Address</h2>
 
-                    <p>
-                        Your saved shipping and billing addresses will appear here.
-                    </p>
+                    <div id="address-display-view">
+                        <p id="address-summary-text" style="color: #555; line-height: 1.5;">No shipping address saved yet.</p>
+                        <button
+                            type="button"
+                            class="secondary-account-button"
+                            id="manage-addresses-btn"
+                            style="margin-top: 10px;"
+                        >
+                            Manage Addresses
+                        </button>
+                    </div>
 
-                    <button
-                        type="button"
-                        class="secondary-account-button"
-                        id="manage-addresses-btn"
-                    >
-                        Manage Addresses
-                    </button>
+                    <!-- Hidden Edit Wrapper Form using identical layout splitting to your checkout page -->
+                    <form id="address-edit-form" style="display: none; margin-top: 15px;">
+                        <div style="display: flex; gap: 16px; margin-bottom: 12px;">
+                            <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                                <label for="acc-ship-unit">House/Unit No. *</label>
+                                <input type="text" id="acc-ship-unit" class="form-input" required>
+                            </div>
+                            <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                                <label for="acc-ship-street">Street *</label>
+                                <input type="text" id="acc-ship-street" class="form-input" required>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 16px; margin-bottom: 12px;">
+                            <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                                <label for="acc-ship-brgy">Barangay *</label>
+                                <input type="text" id="acc-ship-brgy" class="form-input" required>
+                            </div>
+                            <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                                <label for="acc-ship-zip">Zip Code *</label>
+                                <input type="text" id="acc-ship-zip" class="form-input" required>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 16px; margin-bottom: 12px;">
+                            <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                                <label for="acc-ship-region">Region *</label>
+                                <select id="acc-ship-region" class="form-input" style="background: #fff;" required>
+                                    <option value="">Loading regions...</option>
+                                </select>
+                            </div>
+                            <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                                <label for="acc-ship-city">City / Municipality *</label>
+                                <select id="acc-ship-city" class="form-input" style="background: #fff;" disabled required>
+                                    <option value="">Select Region First</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 10px; margin-top: 15px;">
+                            <button type="submit" id="save-address-btn" class="secondary-account-button" style="background: #27ae60; color: #fff; border-color: #27ae60;">Save Address</button>
+                            <button type="button" id="cancel-address-btn" class="secondary-account-button" style="background: #e74c3c; color: #fff; border-color: #e74c3c;">Cancel</button>
+                        </div>
+                        <p id="address-edit-message" class="account-message" style="margin-top: 10px; font-weight: bold;"></p>
+                    </form>
 
                 </section>
 
@@ -333,7 +385,6 @@
         </div>
 
     </main>
-
     <script src="account.js"></script>
 
 </body>
