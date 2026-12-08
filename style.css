@@ -1759,7 +1759,7 @@ body.side-cart-active::after {
     gap: 16px;
 }
 
-.form-input {
+.checkout-registration-form .form-input {
     padding: 10px 14px;
     border: 1px solid #ccc;
     border-radius: 4px;
@@ -1768,9 +1768,17 @@ body.side-cart-active::after {
     box-sizing: border-box;
 }
 
-.form-input:focus {
+.checkout-registration-form .form-input:focus {
     border-color: #000;
     outline: none;
+}
+
+#checkout-registration-form input[readonly],
+#checkout-registration-form select:disabled {
+    background-color: #f3f4f6;
+    color: #6b7280;
+    cursor: not-allowed;
+    border-color: #d1d5db;
 }
 
 .form-address-fieldset, .form-contact-fieldset {
@@ -1907,130 +1915,453 @@ body.side-cart-active::after {
     text-decoration: none;
 }
 
-        .account-page {
-            padding: 60px 20px;
-        }
+.account-page { 
+    padding: 60px 20px; 
+} 
 
-        .account-container {
-            max-width: 700px;
-            margin: 0 auto;
-        }
+.account-container { 
+    max-width: 700px; 
+    margin: 0 auto; 
+} 
 
-        .account-intro {
-            margin-bottom: 30px;
-        }
+.account-intro { 
+    margin-bottom: 30px; 
+} 
 
-        .account-card {
-            padding: 25px;
-            margin-bottom: 25px;
-            border: 1px solid #e1e1e1;
-            border-radius: 8px;
-            background: #fff;
-        }
+.account-card { 
+    padding: 25px; 
+    margin-bottom: 25px; 
+    border: 1px solid #e1e1e1; 
+    border-radius: 8px; 
+    background: #fff; 
+} 
 
-        .account-card h2 {
-            margin-top: 0;
-            margin-bottom: 20px;
-        }
+.account-card h2 { 
+    margin-top: 0; 
+    margin-bottom: 20px; 
+} 
 
-        .form-group {
-            margin-bottom: 18px;
-        }
+.form-group { 
+    margin-bottom: 18px; 
+} 
 
-        .form-group label {
-            display: block;
-            margin-bottom: 7px;
-            font-weight: 600;
-        }
+.form-group label { 
+    display: block; 
+    margin-bottom: 7px; 
+    font-weight: 600; 
+} 
 
-        .form-input {
-            width: 100%;
-            box-sizing: border-box;
-            padding: 12px;
-            border: 1px solid #ccc;
-            border-radius: 5px;
-            font-size: 16px;
-        }
+.form-input { 
+    width: 100%; 
+    box-sizing: border-box; 
+    padding: 12px; 
+    border: 1px solid #ccc; 
+    border-radius: 5px; 
+    font-size: 16px; 
+} 
 
-        .password-wrapper {
-            position: relative;
-        }
+.password-wrapper { 
+    position: relative; 
+} 
 
-        .password-wrapper .form-input {
-            padding-right: 65px;
-        }
+.password-wrapper .form-input { 
+    padding-right: 65px; 
+} 
 
-        .password-toggle {
-            position: absolute;
-            right: 8px;
-            top: 50%;
-            transform: translateY(-50%);
-            border: none;
-            background: transparent;
-            cursor: pointer;
-            font-size: 14px;
-        }
+.password-toggle { 
+    position: absolute; 
+    right: 8px; 
+    top: 50%; 
+    transform: translateY(-50%); 
+    border: none; 
+    background: transparent; 
+    cursor: pointer; 
+    font-size: 14px; 
+} 
 
-        .password-help {
-            display: block;
-            margin-top: 6px;
-            color: #666;
-        }
+.password-help { 
+    display: block; 
+    margin-top: 6px; 
+    color: #666; 
+} 
 
-        .account-button,
-        .secondary-account-button,
-        .logout-button {
-            padding: 12px 20px;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            font-size: 15px;
-        }
+.account-button, .secondary-account-button, .logout-button { 
+    padding: 12px 20px; 
+    border: none; 
+    border-radius: 5px; 
+    cursor: pointer; 
+    font-size: 15px; 
+}
 
-        .account-button {
-            width: 100%;
-        }
+.account-button { 
+    width: 100%; 
+} 
 
-        .secondary-account-button {
-            background: #eee;
-        }
+.secondary-account-button { 
+    background: #eee; 
+} 
 
-        .logout-button {
-            background: #c0392b;
-            color: white;
-        }
+.logout-button { 
+    background: #c0392b; 
+    color: white; 
+} 
 
-        .marketing-option {
-            display: flex;
-            align-items: flex-start;
-            gap: 8px;
-            margin-bottom: 20px;
-        }
+.marketing-option { 
+    display: flex; 
+    align-items: flex-start; 
+    gap: 8px; 
+    margin-bottom: 20px; 
+} 
 
-        .marketing-option input {
-            margin-top: 4px;
-        }
+.marketing-option input { 
+    margin-top: 4px; 
+} 
 
-        .marketing-option label {
-            font-size: 14px;
-            line-height: 1.4;
-            cursor: pointer;
-        }
+.marketing-option label { 
+    font-size: 14px; 
+    line-height: 1.4; 
+    cursor: pointer; 
+} 
 
-        .account-message {
-            margin-top: 15px;
-        }
+.account-message { 
+    margin-top: 15px; 
+} 
 
-        .account-information p {
-            margin: 10px 0;
-        }
+.account-information p { 
+    margin: 10px 0; 
+} 
 
-        .account-logout-section {
-            text-align: right;
-        }
+.account-logout-section { 
+    text-align: right; 
+}
 
+.receipt-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background-color: rgba(17, 24, 39, 0.5); /* 50% dimmed background */
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 24px;
+    z-index: 9999;
+}
 
+.receipt-modal-backdrop[hidden] {
+    display: none !important;
+}
 
+.receipt-modal-card {
+    position: relative;
+    width: 100%;
+    max-width: 880px; /* Wider so content fits cleanly without awkward scroll cuts */
+    max-height: 92vh;
+    overflow-y: auto;
+    background-color: #f6f8f5; /* Soft pale sage-tinted off-white */
+    border: 1px solid #d5ddd3;
+    border-radius: 14px;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #2f3a32;
+    box-sizing: border-box;
+}
 
+/* Close X Button */
+.receipt-modal-close {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    z-index: 10;
+    background: rgba(0, 0, 0, 0.35);
+    color: #ffffff;
+    border: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    font-size: 1.35rem;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.15s ease;
+}
 
+.receipt-modal-close:hover {
+    background: rgba(0, 0, 0, 0.6);
+}
 
+/* Top Sneaker Hero Banner */
+.receipt-hero-banner {
+    position: relative;
+    padding: 28px 36px 34px;
+    color: #ffffff;
+    text-align: center;
+    background-color: #2c3e32;
+    background-image:
+        linear-gradient(to bottom, rgba(20, 28, 22, 0.55), rgba(20, 28, 22, 0.72)),
+        url('/assets/receipt-banner.jpg'); /* Replace with your sneaker banner image path */
+    background-size: cover;
+    background-position: center 60%;
+}
+
+.receipt-hero-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+    padding-right: 28px; /* Leaves breathing room for the X button */
+}
+
+.receipt-hero-logo {
+    height: 34px;
+    width: auto;
+    filter: brightness(0) invert(1); /* Automatically turns dark logos crisp white */
+}
+
+.receipt-hero-label {
+    font-size: 0.85rem;
+    letter-spacing: 0.08em;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.receipt-hero-title {
+    margin: 0 0 8px;
+    font-family: Georgia, "Times New Roman", serif; /* Editorial serif like your 1st & 2nd samples */
+    font-size: 2.35rem;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    color: #ffffff;
+}
+
+.receipt-hero-subtitle {
+    margin: 0 auto;
+    max-width: 480px;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.88);
+}
+
+/* Main Content Wrapper */
+.receipt-body-wrapper {
+    padding: 28px 36px 32px;
+}
+
+.receipt-grid-layout {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 28px;
+    align-items: start;
+}
+
+.receipt-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.receipt-section-header h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: #263329;
+}
+
+.receipt-status {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    background-color: #dce9dc;
+    color: #274c33;
+}
+
+/* Soft Items Table */
+.receipt-table-wrap {
+    background: #ffffff;
+    border: 1px solid #dfe6dd;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.receipt-items {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+
+.receipt-items th {
+    text-align: left;
+    padding: 11px 14px;
+    background-color: #eef3ed;
+    border-bottom: 1px solid #dfe6dd;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #4b5c50;
+}
+
+.receipt-items td {
+    padding: 12px 14px;
+    border-bottom: 1px solid #f0f3ef;
+    color: #2f3a32;
+}
+
+.receipt-items tr:last-child td {
+    border-bottom: none;
+}
+
+.receipt-items th:nth-child(2),
+.receipt-items td:nth-child(2) {
+    text-align: center;
+}
+
+.receipt-items th:nth-child(3),
+.receipt-items td:nth-child(3),
+.receipt-items th:nth-child(4),
+.receipt-items td:nth-child(4) {
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* Right Column: Order Details & Totals */
+.receipt-details {
+    display: grid;
+    gap: 14px;
+    background: #ffffff;
+    border: 1px solid #dfe6dd;
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin-bottom: 16px;
+}
+
+.receipt-details > div {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.receipt-shipping-address {
+    grid-column: 1 / -1;
+    border-top: 1px solid #eef2ed;
+    padding-top: 10px;
+}
+
+.receipt-detail-label {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #647468;
+}
+
+.receipt-details strong {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #263329;
+    line-height: 1.4;
+    word-break: break-word;
+}
+
+.receipt-totals {
+    background: #ffffff;
+    border: 1px solid #dfe6dd;
+    border-radius: 10px;
+    padding: 16px 18px;
+}
+
+.receipt-total-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 0;
+    font-size: 0.9rem;
+    color: #526156;
+}
+
+.receipt-total-row strong {
+    font-weight: 600;
+    color: #263329;
+}
+
+.receipt-total-row #modal-receipt-discount {
+    color: #6ac780;
+}
+
+.receipt-grand-total {
+    border-top: 1px solid #d5ddd3;
+    margin-top: 8px;
+    padding-top: 10px;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: #1f2d23;
+}
+
+/* Action Buttons */
+.receipt-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: center;
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid #dfe6dd;
+}
+
+.receipt-actions button,
+.receipt-actions a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 0.88rem;
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+#modal-print-receipt,
+#print-receipt {
+    background-color: #38513f; /* Deep sage green instead of harsh black */
+    color: #ffffff;
+    border: 1px solid #38513f;
+}
+
+#modal-print-receipt:hover,
+#print-receipt:hover {
+    background-color: #2b3f31;
+}
+
+.receipt-actions a,
+#modal-continue-shopping,
+#modal-error-close-btn {
+    background-color: #ffffff;
+    color: #2f3a32;
+    border: 1px solid #cbd5c9;
+}
+
+.receipt-actions a:hover,
+#modal-continue-shopping:hover {
+    background-color: #eef3ed;
+}
+
+/* Responsive Stacking on Mobile */
+@media (max-width: 768px) {
+    .receipt-grid-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .receipt-hero-banner,
+    .receipt-body-wrapper {
+        padding: 22px 20px;
+    }
+
+    .receipt-actions {
+        justify-content: stretch;
+    }
+
+    .receipt-actions button,
+    .receipt-actions a {
+        width: 100%;
+    }
+}

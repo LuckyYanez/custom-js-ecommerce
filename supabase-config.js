@@ -10,4 +10,3 @@ const supabaseClient = createClient(
 );
 
 window.supabaseClient = supabaseClient;
-supabase-config.js

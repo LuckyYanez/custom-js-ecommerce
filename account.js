@@ -125,7 +125,7 @@ localStorage.setItem(
         }
     }
 
-    // ???? NEW METADATA BINDINGS FOR INTERACTION DECK
+    //NEW METADATA BINDINGS FOR INTERACTION DECK
     if (document.getElementById('display-first-name')) {
         document.getElementById('display-first-name').textContent = firstName || 'Not provided';
 
@@ -148,7 +148,7 @@ localStorage.setItem(
         const z = user.user_metadata?.ship_zip || '';
 
         if (s || c) {
-            addressSummary.innerHTML = `???? <strong>Current Saved Address:</strong><br>${u} ${s}, Brgy. ${b}, ${c}, ${z}`;
+            addressSummary.innerHTML = `<strong>Current Saved Address:</strong><br>${u} ${s}, Brgy. ${b}, ${c}, ${z}`;
         } else {
             addressSummary.textContent = "No shipping address saved yet.";
         }
@@ -607,7 +607,7 @@ console.log(
                 return;
             }
 
-            feedback.textContent = "??? Profile updated successfully!";
+            feedback.textContent = "✅ Profile updated successfully!";
             feedback.style.color = "#2ecc71";
             setTimeout(() => { location.reload(); }, 1000);
         });
@@ -664,7 +664,7 @@ console.log(
                 return;
             }
 
-            feedback.textContent = "??? Address updated successfully!";
+            feedback.textContent = "✅ Address updated successfully!";
             feedback.style.color = "#2ecc71";
             setTimeout(() => { location.reload(); }, 1000);
         });
@@ -690,12 +690,12 @@ async function loadAccountRegionalListing(user) {
 
         let html = '<option value="">-- Select Region --</option>';
         regions.forEach(r => {
-            // ??? FIXED: Changed r.id to r.code to match official API definitions
+            // FIXED: Changed r.id to r.code to match official API definitions
             html += `<option value="${r.code}">${r.name}</option>`; 
         });
         rDropdown.innerHTML = html;
 
-        // ??? FIXED: Added the missing change event listener to unfreeze city cascades!
+        // FIXED: Added the missing change event listener to unfreeze city cascades!
         rDropdown.addEventListener('change', function() {
             handleAccountLocationCascades(rDropdown, cDropdown);
         });

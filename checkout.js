@@ -97,48 +97,16 @@ async function handleRegionChange(regionSelectElement, citySelectElement) {
     }
 }
 
-// ---------------------------------------------------------
-// 1. DATA ADDRESS REFLECTION SYNC
-// ---------------------------------------------------------
+function initializeAddressMirrorEvents() {
+    const shipRegion = document.getElementById('ship-region');
+    const shipCity = document.getElementById('ship-city');
 
-            if (shipRegion && billRegion) {
-            billRegion.value = shipRegion.value;
-        }
-        if (shipCity && billCity) {
-            billCity.innerHTML = shipCity.innerHTML;
-            billCity.value = shipCity.value;
-            billCity.disabled = shipCity.disabled;
-        }
-
-    fields.forEach(f => {
-        document.getElementById(`ship-${f}`).addEventListener('input', syncFields);
-    });
-
-    checkbox.addEventListener('change', () => {
-        if (checkbox.checked) {
-            billingSection.style.display = 'none';
-            syncFields();
-        } else {
-            billingSection.style.display = 'block';
-            textFields.forEach(f => {
-                const billInput = document.getElementById(`bill-${f}`);
-                if (billInput) {
-                    billInput.value = '';
-                    billInput.setAttribute('required', 'true');
-                }
-            });
-
-            if (billRegion) billRegion.value = '';
-            if (billCity) {
-                billCity.innerHTML = '<option value="">Select Region First</option>';
-                billCity.disabled = true;
-            }
-        }
-    });
-
-//SAVING PERSONBAL DETAILS TO SUPABASE
-
-
+    if (shipRegion && shipCity) {
+        shipRegion.addEventListener('change', async () => {
+            await handleRegionChange(shipRegion, shipCity);
+        });
+    }
+}
 
 async function autofillCheckoutFromSupabase() {
     const client = window.supabaseClient;
@@ -148,15 +116,9 @@ async function autofillCheckoutFromSupabase() {
         return;
     }
 
-    const editControl = document.getElementById(
-        "checkout-profile-edit-control"
-    );
-    const editCheckbox = document.getElementById(
-        "checkout-edit-details"
-    );
-    const status = document.getElementById(
-        "checkout-profile-status"
-    );
+    const editControl = document.getElementById("checkout-profile-edit-control");
+    const editCheckbox = document.getElementById("checkout-edit-details");
+    const status = document.getElementById("checkout-profile-status");
 
     const fieldIds = [
         "reg-full-name",
@@ -174,7 +136,6 @@ async function autofillCheckoutFromSupabase() {
         .map(id => document.getElementById(id))
         .filter(Boolean);
 
-    // These fields are locked by default for a logged-in customer.
     function setFieldsLocked(locked) {
         fields.forEach(field => {
             if (field.tagName === "SELECT") {
@@ -185,7 +146,6 @@ async function autofillCheckoutFromSupabase() {
         });
     }
 
-    // Wait for a particular option to appear in a dropdown.
     async function waitForOption(select, value, timeout = 8000) {
         if (!select || !value) return false;
 
@@ -196,57 +156,46 @@ async function autofillCheckoutFromSupabase() {
             const found = Array.from(select.options).some(
                 option => option.value === target
             );
-
             if (found) return true;
-
             await new Promise(resolve => setTimeout(resolve, 100));
         }
 
         return false;
     }
 
-        try {
+    try {
         const { data, error } = await client.auth.getSession();
-
         if (error) throw error;
 
         const user = data.session?.user;
 
-        // Guests retain the existing manual checkout flow.
+        // Guest flow
         if (!user) {
             if (editControl) editControl.style.display = "none";
-
             setFieldsLocked(false);
             isUserDataValidated = false;
             togglePayPalButtonContainerState(false);
-
             console.log("Guest checkout: manual details required.");
             return;
         }
 
         const profile = user.user_metadata || {};
-
         if (editControl) editControl.style.display = "block";
 
         const setValue = (id, value) => {
             const field = document.getElementById(id);
-
             if (field && value != null && String(value).trim()) {
                 field.value = String(value).trim();
             }
         };
 
-        // Customer identity
         setValue(
             "reg-full-name",
-            [profile.first_name, profile.last_name]
-                .filter(Boolean)
-                .join(" ")
+            [profile.first_name, profile.last_name].filter(Boolean).join(" ")
         );
         setValue("reg-email", user.email);
         setValue("reg-phone", profile.phone || profile.phone_number);
 
-        // Saved delivery address
         setValue("ship-unit", profile.ship_unit);
         setValue("ship-street", profile.ship_street);
         setValue("ship-brgy", profile.ship_brgy);
@@ -254,48 +203,23 @@ async function autofillCheckoutFromSupabase() {
 
         const regionSelect = document.getElementById("ship-region");
         const citySelect = document.getElementById("ship-city");
-
         let locationLoaded = false;
 
-                if (
-            regionSelect &&
-            citySelect &&
-            profile.ship_region_code &&
-            profile.ship_city_code
-        ) {
-            // Wait until initializeRegions() populates the regions.
-            const regionExists = await waitForOption(
-                regionSelect,
-                profile.ship_region_code
-            );
+        if (regionSelect && citySelect && profile.ship_region_code && profile.ship_city_code) {
+            const regionExists = await waitForOption(regionSelect, profile.ship_region_code);
 
             if (regionExists) {
                 regionSelect.value = String(profile.ship_region_code);
+                await handleRegionChange(regionSelect, citySelect);
 
-                // Use the existing region-change handler to load cities.
-                regionSelect.dispatchEvent(
-                    new Event("change", { bubbles: true })
-                );
-
-                // Wait for the saved city to become available.
-                const cityExists = await waitForOption(
-                    citySelect,
-                    profile.ship_city_code
-                );
-
+                const cityExists = await waitForOption(citySelect, profile.ship_city_code);
                 if (cityExists) {
                     citySelect.value = String(profile.ship_city_code);
-
-                    citySelect.dispatchEvent(
-                        new Event("change", { bubbles: true })
-                    );
-
                     locationLoaded = true;
                 }
             }
         }
 
-        // Confirm all required customer and delivery details exist.
         const requiredIds = [
             "reg-full-name",
             "reg-email",
@@ -316,15 +240,10 @@ async function autofillCheckoutFromSupabase() {
         }
 
         const profileComplete = missingFields.length === 0;
-
-        if (editCheckbox) {
-            editCheckbox.checked = false;
-        }
+        if (editCheckbox) editCheckbox.checked = false;
 
         if (profileComplete) {
-            // Complete saved profile: lock fields and enable checkout.
             setFieldsLocked(true);
-
             isUserDataValidated = true;
 
             if (status) {
@@ -334,15 +253,9 @@ async function autofillCheckoutFromSupabase() {
 
             renderCheckoutOrderSummary();
             togglePayPalButtonContainerState(true);
-
-            // Render PayPal immediately for this verified customer.
             initializePayPalIntegration();
-
-            console.log("Saved profile verified; PayPal initialized.");
         } else {
-            // Incomplete profile: allow correction before payment.
             setFieldsLocked(false);
-
             isUserDataValidated = false;
 
             if (status) {
@@ -351,33 +264,27 @@ async function autofillCheckoutFromSupabase() {
             }
 
             togglePayPalButtonContainerState(false);
-
-            console.warn(
-                "Checkout profile incomplete:",
-                missingFields
-            );
+            console.warn("Checkout profile incomplete:", missingFields);
         }
 
-        // Let the customer unlock their fields to make changes.
+        // Toggle edit mode & retract payment buttons while editing
         if (editCheckbox) {
             editCheckbox.onchange = () => {
                 const editing = editCheckbox.checked;
-
                 setFieldsLocked(!editing);
 
-                // Any edit session requires another form submission.
-                isUserDataValidated = false;
-
-                if (paypalActionsRef) {
-                    paypalActionsRef.disable();
+                if (editing && regionSelect && !regionSelect.value && citySelect) {
+                    citySelect.disabled = true;
                 }
 
+                isUserDataValidated = false;
+                if (paypalActionsRef) paypalActionsRef.disable();
                 togglePayPalButtonContainerState(false);
 
                 if (status) {
                     status.textContent = editing
                         ? "Edit your details, then submit the form to verify them before payment."
-                        : "Submit the form to verify your details before payment.";
+                        : "Click the checkbox above if you want to edit your details.";
                 }
 
                 renderCheckoutOrderSummary();
@@ -385,7 +292,7 @@ async function autofillCheckoutFromSupabase() {
         }
     } catch (error) {
         console.error("Unable to autofill checkout profile:", error);
-
+        setFieldsLocked(false);
         isUserDataValidated = false;
         togglePayPalButtonContainerState(false);
     }
@@ -704,44 +611,74 @@ async function initializeAccountOptInToggle() {
 function initializeExplicitFormSubmission() {
     const form = document.getElementById('checkout-registration-form');
     const saveBtn = document.getElementById('save-profile-details-btn');
+    const editCheckbox = document.getElementById('checkout-edit-details');
+    const status = document.getElementById('checkout-profile-status');
 
     if (!form) return;
 
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
         e.preventDefault();
 
-                if (form.checkValidity()) {
-            isUserDataValidated = true; 
-            
-            renderCheckoutOrderSummary(); 
+        if (!form.checkValidity()) {
+            form.reportValidity();
+            return;
+        }
 
-            if (paypalActionsRef) {
-                paypalActionsRef.enable(); 
-            }
+        const shipRegion = document.getElementById('ship-region');
+        const shipCity = document.getElementById('ship-city');
 
-            // Clean button feedback only
-            if (saveBtn) {
-                saveBtn.textContent = "✅ DETAILS VERIFIED";
-                saveBtn.style.background = "#27ae60";
-            }
+        if (!shipRegion?.value || !shipCity?.value) {
+            alert('Please select both a Region and City / Municipality.');
+            return;
+        }
 
-            // FIX: Run the toggle to hide the form/instruction and show payment
-            togglePayPalButtonContainerState();
+        isUserDataValidated = true;
+
+        // If user was in "Edit details" mode, exit edit mode and re-lock fields
+        if (editCheckbox && editCheckbox.checked) {
+            editCheckbox.checked = false;
+            const fieldIds = [
+                "reg-full-name", "reg-email", "reg-phone",
+                "ship-unit", "ship-street", "ship-brgy",
+                "ship-zip", "ship-region", "ship-city"
+            ];
+            fieldIds.forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                if (el.tagName === "SELECT") el.disabled = true;
+                else el.readOnly = true;
+            });
+        }
+
+        if (status) {
+            status.textContent = "Details verified. You can proceed to payment or select Edit to make changes.";
+        }
+
+        if (saveBtn) {
+            saveBtn.textContent = "✅ DETAILS VERIFIED";
+            saveBtn.style.background = "#27ae60";
+        }
+
+        renderCheckoutOrderSummary();
+        togglePayPalButtonContainerState(true);
+
+        if (paypalActionsRef) {
+            paypalActionsRef.enable();
+        } else {
+            initializePayPalIntegration();
         }
     });
 
     form.addEventListener('input', () => {
         if (isUserDataValidated) {
             isUserDataValidated = false;
-            if (paypalActionsRef) paypalActionsRef.disable(); 
+            if (paypalActionsRef) paypalActionsRef.disable();
             if (saveBtn) {
                 saveBtn.textContent = "RE-VERIFY UPDATED DETAILS";
                 saveBtn.style.background = "#d35400";
             }
             renderCheckoutOrderSummary();
-
-            // FIX: Run the toggle to hide payment and bring back form instructions
-            togglePayPalButtonContainerState();
+            togglePayPalButtonContainerState(false);
         }
     });
 }
@@ -967,11 +904,17 @@ onApprove: async function(data, actions) {
         'Payment or receipt confirmation could not be verified.'
     );
 }
-localStorage.removeItem('user_shopping_cart');
+        localStorage.removeItem('user_shopping_cart');
+        if (typeof updateGlobalCartBadges === 'function') updateGlobalCartBadges();
+        renderCheckoutOrderSummary();
 
-window.location.href =
-    'success.html?receipt=' +
-    encodeURIComponent(captureData.receiptToken);
+        if (typeof window.showReceiptModal === 'function') {
+            window.showReceiptModal(captureData.receiptToken);
+        } else {
+            window.location.href =
+                'success.html?receipt=' +
+                encodeURIComponent(captureData.receiptToken);
+        }
 
         } catch (error) {
         // This resolves the error by catching and handling anything that went wrong above
@@ -1029,40 +972,6 @@ window.location.href =
             error
         );
     });
-}
-
-function togglePayPalButtonContainerState() {
-    const form = document.getElementById('checkout-registration-form'); // Your registration form container
-    const container = document.getElementById('paypal-button-container');
-    const cardForm = document.getElementById('paypal-card-form');
-    const lockText = document.getElementById('paypal-lock-instruction-text');
-    
-    if (!form) return;
-
-    if (form.checkValidity() && isUserDataValidated) {
-        // 1. COMPLETELY HIDE the registration form wrapper & warning text
-        form.style.display = "none";
-        if (lockText) lockText.style.display = "none";
-
-        // 2. SHOW the payment blocks by removing the hidden class
-        if (container) container.classList.remove('payment-hidden');
-        if (cardForm) cardForm.classList.remove('payment-hidden');
-        
-        if (paypalActionsRef) paypalActionsRef.enable();
-    } else {
-        // 1. RE-SHOW the form layout if edited or validation breaks
-        form.style.display = "block";
-        if (lockText) {
-            lockText.style.display = "block";
-            lockText.textContent = "Complete and submit the Registration Form to authorize payment.";
-        }
-
-        // 2. RE-HIDE the payment panels completely
-        if (container) container.classList.add('payment-hidden');
-        if (cardForm) container.classList.add('payment-hidden');
-        
-        if (paypalActionsRef) paypalActionsRef.disable();
-    }
 }
 
 // Ensure the window map remains intact across scripting files

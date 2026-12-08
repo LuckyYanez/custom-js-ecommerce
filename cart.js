@@ -14,25 +14,28 @@ async function initializeExpressCartButton() {
         return;
     }
 
+    const client = window.supabaseClient;
+
+    if (!client || !client.auth) {
+        console.error("Express Checkout: window.supabaseClient is not defined. Ensure supabase-config.js loads before cart.js.");
+        checkoutArea.classList.add("express-checkout-locked");
+        loginPrompt.style.display = "block";
+        return;
+    }
+
     try {
-        const { data, error } = await supabaseClient.auth.getSession();
+        const { data, error } = await client.auth.getSession();
 
         if (error) throw error;
 
         const isLoggedIn = Boolean(data.session);
 
-        checkoutArea.classList.toggle(
-            "express-checkout-locked",
-            !isLoggedIn
-        );
-
+        checkoutArea.classList.toggle("express-checkout-locked", !isLoggedIn);
         loginPrompt.style.display = isLoggedIn ? "none" : "block";
 
         console.log("Express Checkout session:", isLoggedIn ? "logged in" : "guest");
-
     } catch (error) {
         console.error("Express Checkout session check failed:", error);
-
         checkoutArea.classList.add("express-checkout-locked");
         loginPrompt.style.display = "block";
     }
@@ -54,7 +57,7 @@ async function updateCartDeliveryInfo() {
     if (!client || !client.auth) {
         console.error('Cart: Supabase client is unavailable.');
         addressEl.textContent = 'Unable to connect to your account.';
-        if (shippingFeeEl) shippingFeeEl.textContent = '₱';
+        if (shippingFeeEl) shippingFeeEl.textContent = '₱0.00';
         return;
     }
 
@@ -70,7 +73,7 @@ async function updateCartDeliveryInfo() {
             addressEl.textContent =
                 'Sign in to view your saved delivery address.';
 
-            if (shippingFeeEl) shippingFeeEl.textContent = '₱';
+            if (shippingFeeEl) shippingFeeEl.textContent = '₱0.00';
             return;
         }
 
@@ -123,7 +126,7 @@ async function updateCartDeliveryInfo() {
 
         if (shippingFeeEl) {
             if (currentCart.length === 0) {
-                shippingFeeEl.textContent = '₱';
+                shippingFeeEl.textContent = '₱0.00';
             } else if (subtotal >= 5000) {
                 shippingFeeEl.textContent = 'Free';
             } else {
@@ -142,7 +145,7 @@ async function updateCartDeliveryInfo() {
         console.error('Cart delivery address loading failed:', error);
         addressEl.textContent =
             'Unable to load your delivery address. Please try again.';
-        if (shippingFeeEl) shippingFeeEl.textContent = '₱';
+        if (shippingFeeEl) shippingFeeEl.textContent = '₱0.00';
     }
 }
 
@@ -170,14 +173,15 @@ async function loadAndInjectSharedCartMarkup() {
 
         await updateCartDeliveryInfo();
 
-        const client = window.supabaseClient || window.supabase;
+       const client = window.supabaseClient;
 
         if (client?.auth && !window.cartAddressAuthSubscription) {
-            const { data } = client.auth.onAuthStateChange(() => {
-                updateCartDeliveryInfo();
-            });
+        const { data } = client.auth.onAuthStateChange(() => {
+        initializeExpressCartButton();
+        updateCartDeliveryInfo();
+    });
 
-            window.cartAddressAuthSubscription = data.subscription;
+        window.cartAddressAuthSubscription = data.subscription;
         }
         
         // Wire drawer visibility close toggle action event
@@ -218,28 +222,24 @@ async function loadAndInjectSharedCartMarkup() {
                         let activeUserRegionCode = "";
                         let shippingAddressPayload = null;
 
-                        if (savedProfileRaw) {
-                            try {
-                                const profile = JSON.parse(savedProfileRaw);
-                                console.log("Available profile properties:", Object.keys(profile));
-                                console.log("Cached region code:", profile.ship_region_code);
-                                
-                                activeUserRegionCode = profile.ship_region_code || "";
-                                
-                                // Format the profile cache details directly into the PayPal shape
-                                shippingAddressPayload = {
-                                    full_name: [profile.first_name, profile.last_name].filter(Boolean).join(' ') || "Valued Customer",
-                                    address_line_1: [profile.ship_unit, profile.ship_street].filter(Boolean).join(' ') || "",
-                                    address_line_2: profile.ship_brgy ? 'Brgy. ' + profile.ship_brgy : '',
-                                    admin_area_2: profile.ship_city_name || "",
-                                    admin_area_1: profile.ship_region_name || profile.ship_city_name || "",
-                                    postal_code: profile.ship_zip || "",
-                                    country_code: 'PH'
-                                };
-                            } catch (error) {
-                                console.error("Failed to parse cached profile:", error);
-                            }
+                        const client = window.supabaseClient;
+                        if (client?.auth) {
+                        const { data: { session } } = await client.auth.getSession();
+                        const profile = session?.user?.user_metadata;
+
+                        if (profile) {
+                        activeUserRegionCode = profile.ship_region_code || "";
+                        shippingAddressPayload = {
+                        full_name: [profile.first_name, profile.last_name].filter(Boolean).join(' ') || "Valued Customer",
+                        address_line_1: [profile.ship_unit, profile.ship_street].filter(Boolean).join(' ') || "",
+                        address_line_2: profile.ship_brgy ? 'Brgy. ' + profile.ship_brgy : '',
+                        admin_area_2: profile.ship_city_name || "",
+                        admin_area_1: profile.ship_region_name || profile.ship_city_name || "",
+                        postal_code: profile.ship_zip || "",
+                        country_code: 'PH'
+                        };
                         }
+                    }
 
                         // Transmit the authenticated payload straight to your secure Node backend
                         console.log("Cart shipping region:", activeUserRegionCode);
@@ -276,26 +276,25 @@ async function loadAndInjectSharedCartMarkup() {
                         const response = await fetch(`/api/orders/${data.orderID}/capture`, { method: 'POST' });
                         const captureData = await response.json();
 
-                        if (
-                         !response.ok ||
-                        captureData.status !== 'COMPLETED' ||
-                        !captureData.receiptToken
-                        ) {
-                        throw new Error(
-                        captureData.error ||
-                        'Payment or receipt confirmation could not be verified.'
-                        );
+                        if ( !response.ok || captureData.status !== 'COMPLETED' || !captureData.receiptToken) {
+                        throw new Error(captureData.error || 'Payment or receipt confirmation could not be verified.');
                         }
 
-                    localStorage.removeItem('user_shopping_cart');
+                        localStorage.removeItem('user_shopping_cart');
+                        updateGlobalCartBadges();
+                        renderCartDrawerContents();
+                        toggleCartDrawer(false);
 
-                    window.location.href =
-                     'success.html?receipt=' +
-                    encodeURIComponent(captureData.receiptToken);
+                        if (typeof window.showReceiptModal === 'function') {
+                            window.showReceiptModal(captureData.receiptToken);
+                        } else {
+                            window.location.href = '/success.html?receipt=' + encodeURIComponent(captureData.receiptToken);
+                        }
+
                     } catch (err) {
                         alert("Error capturing payment execution: " + err.message);
                     }
-                }            
+                }
             }).render('#paypal-cart-button-container');
         }
 
@@ -303,7 +302,6 @@ async function loadAndInjectSharedCartMarkup() {
         console.error("Layout engine error mounting centralized cart template snippet:", error);
     }
 }
-
 
 
 // 1. OPEN / CLOSE SLIDE MECHANICS
@@ -365,7 +363,7 @@ function addItemToCart(productId, size, quantity = 1) {
 }
 
 // 3. INTERNAL DATA PRINTER ROW LOOP HANDLER (Your dynamic loop preserved!)
-function renderCartDrawerContents() {
+async function renderCartDrawerContents() {
     if (!cartItemsContainer) return;
     cartItemsContainer.innerHTML = '';
     let runningSubtotal = 0;
@@ -375,11 +373,14 @@ function renderCartDrawerContents() {
     if (currentCart.length === 0) {
         cartItemsContainer.innerHTML = '<div class="empty-cart-msg" style="text-align:center; padding:40px; color:#888;">Your cart is empty.</div>';
         if (cartSubtotalDisplay) cartSubtotalDisplay.textContent = '₱0.00';
+        await updateCartDeliveryInfo();
+        updateCartGrandTotal();
         return;
     }
 
     currentCart.forEach((item, index) => {
-        const itemCostTotal = (item.price + item.surcharge || 0) * item.quantity;
+        // Fixed parentheses so missing surcharge never turns price into ₱0.00
+        const itemCostTotal = (Number(item.price) + Number(item.surcharge || 0)) * Number(item.quantity);
         runningSubtotal += itemCostTotal;
 
         const formattedPrice = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(itemCostTotal);
@@ -405,9 +406,12 @@ function renderCartDrawerContents() {
         cartItemsContainer.insertAdjacentHTML('beforeend', itemHTML);
     });
 
-  if (cartSubtotalDisplay) {
+    if (cartSubtotalDisplay) {
         cartSubtotalDisplay.textContent = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(runningSubtotal);
     }
+
+    // Recalculate shipping FIRST, then calculate the Grand Total
+    await updateCartDeliveryInfo();
     updateCartGrandTotal();
 }
 
@@ -419,16 +423,14 @@ function updateCartGrandTotal() {
 
     if (!subtotalEl || !shippingFeeEl || !grandTotalEl) return;
 
-    // Read the displayed product subtotal (strips ₱, commas, and spaces)
-    const subtotal = Number(
-        subtotalEl.textContent.replace(/[₱,\s]/g, '')
-    );
-
+    const subtotal = Number(subtotalEl.textContent.replace(/[₱,\s]/g, ''));
     const shippingText = shippingFeeEl.textContent.trim();
 
-    // Don't show a misleading grand total when shipping is unknown
+    // Included bare '₱' so empty/guest carts don't calculate a fake ₱0 shipping total
     if (
         !Number.isFinite(subtotal) ||
+        shippingText === '' ||
+        shippingText === '₱0.00' ||
         shippingText === '—' ||
         shippingText === '???' ||
         shippingText === 'Add delivery address'
@@ -440,10 +442,7 @@ function updateCartGrandTotal() {
     let shippingFee = 0;
 
     if (shippingText.toLowerCase() !== 'free') {
-        shippingFee = Number(
-            shippingText.replace(/[₱,\s]/g, '')
-        );
-
+        shippingFee = Number(shippingText.replace(/[₱,\s]/g, ''));
         if (!Number.isFinite(shippingFee)) {
             grandTotalEl.textContent = '—';
             return;

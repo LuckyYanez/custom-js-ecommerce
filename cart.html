@@ -21,7 +21,7 @@
             margin-bottom:10px; padding:0 20px;
             font-size:1.1rem; font-weight:bold;">
     <span>Subtotal:</span>
-    <span id="cart-subtotal-display">???0.00</span>
+    <span id="cart-subtotal-display">₱0.00</span>
 </div>
 
     <!-- Delivery Address and Shipping -->
@@ -44,7 +44,7 @@
 
         <div style="display:flex; justify-content:space-between; margin-top:8px;">
             <span>Shipping fee:</span>
-            <span id="cart-shipping-fee">???</span>
+            <span id="cart-shipping-fee">₱0.00</span>
         </div>
     </div>
 
@@ -54,17 +54,14 @@
             font-size:1.15rem; font-weight:bold;
             border-top:1px solid #ddd; padding-top:12px;">
     <span>Grand Total:</span>
-    <span id="cart-grand-total-display">???0.00</span>
+    <span id="cart-grand-total-display">₱0.00</span>
 </div>
 
 
 
-        <!-- ???? Official PayPal Iframe Mounting Spot -->
+        <!-- Official PayPal Iframe Mounting Spot -->
               <!-- Express Checkout -->
         <div id="digital-wallet-buttons-container" style="margin-bottom: 15px;">
-            <h4 style="margin: 15px 5px 10px; padding: 0 20px; font-size: 0.9rem;">
-                Express Checkout
-            </h4>
 
             <!-- Guest login prompt -->
             <div id="express-login-prompt" style="display: none; text-align: center; padding: 10px 20px; font-size: 0.85rem;">
@@ -88,21 +85,9 @@
                 </div>
             </div>
 
-            <h4 style="display: flex; align-items: center; margin: 15px 5px 0; padding: 0 20px; font-size: 0.9rem;">
-                Or
-            </h4>
-
-    <!-- Drawer Footer, Totals, and Checkout Triggers -->
-    <div style="border-top: 1px solid #eee; padding-top: 15px; margin-top: 15px;">
-        <div style="display: flex; justify-content: space-between; margin-bottom:20px; padding:0 20px; font-size: 1.1rem; font-weight: bold;">
-            <span>Subtotal:</span>
-            <span id="cart-subtotal-display">₱0.00</span>
-        </div>
-
         <!-- 🔥 Official PayPal Iframe Mounting Spot -->
         <!-- Kept completely outside the line-items loop so updates won't crash the frames! -->
         <div id="digital-wallet-buttons-container" style="margin-bottom: 15px;">
-            <h4 style="display:flex; align-items:center; margin:15px 5px 0 0; padding: 0 20px; font-size:0.9rem; position:relative;">Express Checkout</h4>
             <div id="paypal-express-cart-mount-point"></div>
             <div id="paypal-cart-button-container" style="margin-top: 15px; padding: 0 20px;"></div>
             <h4 style="display:flex; align-items:center; margin:15px 5px 0 0; padding: 0 20px; font-size:0.9rem; position:relative;">Or</h4>
@@ -118,7 +103,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://www.paypal.com/sdk/js?client-id=AYSF7qwzaeCE-aw56_3hRv8-NS1EfWMdIID2mU2hu6Q2DI0oS_F9YmdkOblf6vcqannNrsNKxBukd9m7&currency=PHP&components=buttons,hosted-fields"></script>
 <script src="supabase-config.js"></script>
+<script src="products.js"></script>
 <script src="payments.js"></script>
 <script src="product-detail.js"></script>
+<script src="receipt-modal.js"></script>
 <script src="cart.js"></script>
 <script src="checkout.js"></script>
