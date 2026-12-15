@@ -2,6 +2,7 @@ const productCatalog = [
   {
     id: "vans-os-01",
     name: "Vans Old Skool sneakers",
+    status: "continued",
     price: 3198.00,
     brand: "Vans",
     rating: 4.5,
@@ -35,6 +36,7 @@ const productCatalog = [
   {
     id: "salomon-acs-02",
     name: "Salomon ACS + OG",
+    status: "continued",
     price: 11990.00,
     brand: "Salomon",
     rating: 3.9,
@@ -67,7 +69,8 @@ const productCatalog = [
   },
   {
     id: "nb-p400-03",
-    name: "New Balance P400", 
+    name: "New Balance P400",
+    status: "continued",
     price: 7795.00,
     brand: "New Balance",
     rating: 3.4,
@@ -101,6 +104,7 @@ const productCatalog = [
   {
     id: "jordan-j4-04",
     name: "Air Jordan 4 Retro Kids Preschool Basketball Shoes",
+    status: "continued",
     price: 12095.00,
     brand: "Nike",
     rating: 4.7,
@@ -134,6 +138,7 @@ const productCatalog = [
   {
     id: "jordan-j6-retro",
     name: "Air Jordan 6 Retro Mens Basketball Shoes",
+    status: "continued",
     price: 10895.00,
     brand: "Nike",
     color: "black",
@@ -167,6 +172,7 @@ const productCatalog = [
   {
     id: "cta-throwback-01",
     name: "Chuck Taylor All Star Throwback Mens Sneakers",
+    status: "continued",
     price: 4595.00,
     brand: "Converse",
     rating: 4.3,
@@ -198,6 +204,8 @@ const productCatalog = [
     ]
   }
 ];
+
+
 // Target your empty HTML element containers
 const gridContainer = document.getElementById('product-grid');
 const totalCountElement = document.querySelector('.total-count');

@@ -2,6 +2,7 @@
   {
     "id": "vans-os-01",
     "name": "Vans Old Skool sneakers",
+    "status": "continued",
     "brand": "Vans",
     "gender": "unisex",
     "color": "blue",
@@ -47,6 +48,7 @@
   {
     "id": "salomon-acs-02",
     "name": "Salomon ACS + OG",
+    "status": "continued",
     "brand": "Salomon",
     "gender": "women",
     "color": "brown",
@@ -92,6 +94,7 @@
   {
     "id": "nb-p400-03",
     "name": "New Balance P400",
+    "status": "continued",
     "brand": "New Balance",
     "gender": "women",
     "color": ["black", "maroon"],
@@ -137,6 +140,7 @@
   {
     "id": "jordan-j4-04",
     "name": "Air Jordan 4 Retro Kids Preschool Basketball Shoes",
+    "status": "continued",
     "brand": "Nike",
     "gender": "men",
     "color": "red",
@@ -182,6 +186,7 @@
   {
     "id": "jordan-j6-retro",
     "name": "Air Jordan 6 Retro Mens Basketball Shoes",
+    "status": "continued",
     "brand": "Nike",
     "color": "black",
     "gender": "men",
@@ -227,6 +232,7 @@
   {
     "id": "cta-throwback-01",
     "name": "Chuck Taylor All Star Throwback Mens Sneakers",
+    "status": "continued",
     "brand": "Converse",
     "gender": "unisex",
     "color": "gray",

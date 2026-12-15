@@ -64,6 +64,54 @@ console.log("Client Secret length:", PAYPAL_SECRET?.length ?? 0);
         return null;
     }
 }
+
+function initializeCouponInteraction() {
+    const btn = document.getElementById('apply-coupon-btn');
+    const input = document.getElementById('coupon-code-input');
+    const feedback = document.getElementById('coupon-feedback-message');
+
+    if (!btn || !input) return;
+
+    btn.addEventListener('click', async () => {
+        const code = input.value.trim().toUpperCase();
+        const email = document.getElementById('reg-email')?.value.trim() || '';
+
+        if (code === '') {
+            activeCouponRate = 0;
+            feedback.textContent = '';
+            renderCheckoutOrderSummary();
+            return;
+        }
+
+        feedback.textContent = 'Checking coupon eligibility...';
+        feedback.style.color = '#555';
+
+        try {
+            const res = await fetch('/api/coupons/validate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code, email })
+            });
+            const data = await res.json();
+
+            if (res.ok && data.valid) {
+                activeCouponRate = data.rate || 0.20;
+                feedback.textContent = data.message;
+                feedback.style.color = '#2ecc71';
+            } else {
+                activeCouponRate = 0;
+                feedback.textContent = data.message || 'Coupon cannot be applied.';
+                feedback.style.color = '#e74c3c';
+            }
+        } catch (err) {
+            activeCouponRate = 0;
+            feedback.textContent = 'Unable to verify coupon right now.';
+            feedback.style.color = '#e74c3c';
+        }
+
+        renderCheckoutOrderSummary();
+    });
+}
 // ------------------------------------------------------------------------
 //  API ENDPOINT A: Create Order (Enforces Strict Regional Matrices & Surcharges)
 app.post('/api/orders', async (req, res) => {
@@ -589,9 +637,39 @@ app.get('${PSGC_API}/regions/:regionId/cities', async (req, res) => {
     res.status(502).json({ error: "Failed to stream regional cities data maps." });
 }
 });
+
+app.post('/api/coupons/validate', async (req, res) => {
+    const { code, email } = req.body;
+    if (String(code || '').trim().toUpperCase() !== 'WELCOME20') {
+        return res.status(400).json({ valid: false, message: 'Invalid coupon code.' });
+    }
+    if (!email || !email.trim()) {
+        return res.status(400).json({ valid: false, message: 'Enter your email address first to verify first-timer eligibility.' });
+    }
+
+    const { data: priorOrders } = await supabaseAdmin
+        .from('orders')
+        .select('id')
+        .eq('customer_email', email.trim().toLowerCase())
+        .eq('status', 'COMPLETED')
+        .limit(1);
+
+    if (priorOrders && priorOrders.length > 0) {
+        return res.status(409).json({
+            valid: false,
+            message: 'WELCOME20 is for first-time orders only and has already been used with this email.'
+        });
+    }
+
+    return res.json({ valid: true, rate: 0.20, message: "Coupon 'WELCOME20' applied! (20% Off first order)" });
+});
 // ------------------------------------------------------------------------
 // STATIC ASSETS LAYER (Kept safely at the bottommost part)
 // ------------------------------------------------------------------------
+
+app.use('/vendor/supabase.js', express.static(path.join(__dirname, 'node_modules/@supabase/supabase-js/dist/umd/supabase.js')));
+app.use('/vendor/react.js', express.static(path.join(__dirname, 'node_modules/react/umd/react.production.min.js')));
+app.use('/vendor/react-dom.js', express.static(path.join(__dirname, 'node_modules/react-dom/umd/react-dom.production.min.js')));
 app.use(express.static(__dirname));
 app.get('/', (req, res) => {
 res.sendFile(path.join(__dirname, 'index.html'));

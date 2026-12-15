@@ -169,18 +169,21 @@ async function autofillCheckoutFromSupabase() {
 
         const user = data.session?.user;
 
-        // Guest flow
+        // Guest flow: keep form unlocked
         if (!user) {
             if (editControl) editControl.style.display = "none";
             setFieldsLocked(false);
             isUserDataValidated = false;
             togglePayPalButtonContainerState(false);
-            console.log("Guest checkout: manual details required.");
             return;
         }
 
-        const profile = user.user_metadata || {};
+        // Logged-in flow: immediately lock & grey out fields on initial page load
         if (editControl) editControl.style.display = "block";
+        if (editCheckbox) editCheckbox.checked = false;
+        setFieldsLocked(true);
+
+        const profile = user.user_metadata || {};
 
         const setValue = (id, value) => {
             const field = document.getElementById(id);
@@ -220,11 +223,11 @@ async function autofillCheckoutFromSupabase() {
             }
         }
 
+        // ship-unit is optional so a house address without a unit number still locks cleanly
         const requiredIds = [
             "reg-full-name",
             "reg-email",
             "reg-phone",
-            "ship-unit",
             "ship-street",
             "ship-brgy",
             "ship-zip"
@@ -240,7 +243,6 @@ async function autofillCheckoutFromSupabase() {
         }
 
         const profileComplete = missingFields.length === 0;
-        if (editCheckbox) editCheckbox.checked = false;
 
         if (profileComplete) {
             setFieldsLocked(true);
@@ -307,20 +309,57 @@ function initializeCouponInteraction() {
 
     if (!btn || !input) return;
 
-    btn.addEventListener('click', () => {
-        const code = input.value.trim().toUpperCase();
-        if (code === 'WELCOME20') {
-            activeCouponRate = 0.20;
-            feedback.textContent = "Coupon 'WELCOME20' applied successfully! (20% Off)";
-            feedback.style.color = "#2ecc71";
-        } else if (code === '') {
+    btn.addEventListener('click', async () => {
+            const currentCart = typeof getFreshCartState === 'function' ? getFreshCartState() : [];
+
+        // 1. State Guard: Do not allow applying a coupon to an empty cart
+        if (currentCart.length === 0) {
             activeCouponRate = 0;
-            feedback.textContent = "";
-        } else {
-            activeCouponRate = 0;
-            feedback.textContent = "Invalid coupon code details.";
-            feedback.style.color = "#e74c3c";
+            input.value = '';
+            if (feedback) {
+                feedback.textContent = 'Add items to your cart before applying a coupon.';
+                feedback.style.color = '#e74c3c';
+            }
+            renderCheckoutOrderSummary();
+            return;
         }
+        const code = input.value.trim().toUpperCase();
+        const email = document.getElementById('reg-email')?.value.trim() || '';
+
+        if (code === '') {
+            activeCouponRate = 0;
+            feedback.textContent = '';
+            renderCheckoutOrderSummary();
+            return;
+        }
+
+        feedback.textContent = 'Checking coupon eligibility...';
+        feedback.style.color = '#555';
+
+        try {
+            const res = await fetch('/api/coupons/validate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code, email })
+            });
+            const data = await res.json();
+
+            if (res.ok && data.valid) {
+                activeCouponRate = data.rate || 0.20;
+                feedback.textContent = data.message;
+                feedback.style.color = '#2ecc71';
+                input.value="";
+            } else {
+                activeCouponRate = 0;
+                feedback.textContent = data.message || 'Coupon cannot be applied.';
+                feedback.style.color = '#e74c3c';
+            }
+        } catch (err) {
+            activeCouponRate = 0;
+            feedback.textContent = 'Unable to verify coupon right now.';
+            feedback.style.color = '#e74c3c';
+        }
+
         renderCheckoutOrderSummary();
     });
 }
@@ -335,7 +374,9 @@ window.modifyCheckoutQty = function(index, delta) {
         currentCart.splice(index, 1);
     }
 
-    localStorage.setItem('user_shopping_cart', JSON.stringify(currentCart));
+    if (typeof saveFreshCartState === 'function') {
+    saveFreshCartState(currentCart);
+}
     
     if (typeof updateGlobalCartBadges === 'function') updateGlobalCartBadges();
     if (typeof renderCartDrawerContents === 'function') renderCartDrawerContents();
@@ -418,7 +459,7 @@ function renderCheckoutOrderSummary() {
 
 
 currentCart.forEach((item, index) => {
-    const itemCostTotal = item.price * item.quantity;
+    const itemCostTotal = (Number(item.price) + Number(item.surcharge || 0)) * Number(item.quantity);
     runningSubtotal += itemCostTotal;
 
     const formattedPrice = pesoFormatter.format(itemCostTotal);
@@ -499,10 +540,19 @@ currentCart.forEach((item, index) => {
     discountEl.textContent = `-${pesoFormatter.format(discountAmount)}`;
   }
 
-  if (discountWrapper) {
-    discountWrapper.style.display =
-      discountAmount > 0 ? 'block' : 'none';
-  }
+    const discountLabelEl = document.getElementById('active-coupon-label');
+
+    if (discountWrapper && discountEl) {
+        if (discountAmount > 0) {
+            discountWrapper.style.display = 'flex';
+            if (discountLabelEl) discountLabelEl.textContent = 'WELCOME20';
+            discountEl.textContent = `-${pesoFormatter.format(discountAmount)}`;
+        } else {
+            discountWrapper.style.display = 'none';
+            if (discountLabelEl) discountLabelEl.textContent = '';
+            discountEl.textContent = '-₱0.00';
+        }
+    }
 
   // Calculate the final amount.
   const grandTotal = Math.max(
@@ -628,6 +678,54 @@ function initializeExplicitFormSubmission() {
         const shipCity = document.getElementById('ship-city');
 
         if (!shipRegion?.value || !shipCity?.value) {
+            const accountCheckbox = document.getElementById('save-info-account-checkbox');
+     const client = window.supabaseClient;
+
+     if (accountCheckbox && accountCheckbox.checked && client?.auth) {
+         const fullNameParts = (document.getElementById('reg-full-name')?.value || '').trim().split(/\s+/);
+         const firstName = fullNameParts.shift() || '';
+         const lastName = fullNameParts.join(' ');
+
+         const metadataPayload = {
+             first_name: firstName,
+             last_name: lastName,
+             phone: document.getElementById('reg-phone')?.value.trim() || '',
+             ship_unit: document.getElementById('ship-unit')?.value.trim() || '',
+             ship_street: document.getElementById('ship-street')?.value.trim() || '',
+             ship_brgy: document.getElementById('ship-brgy')?.value.trim() || '',
+             ship_zip: document.getElementById('ship-zip')?.value.trim() || '',
+             ship_region_code: shipRegion.value,
+             ship_city_code: shipCity.value,
+             ship_city_name: shipCity.options[shipCity.selectedIndex]?.text || '',
+             ship_region_name: shipRegion.options[shipRegion.selectedIndex]?.text || ''
+         };
+
+         const { data: { session } } = await client.auth.getSession();
+
+         if (session?.user) {
+             // Logged-in user: update default delivery address
+             const { error: updateErr } = await client.auth.updateUser({ data: metadataPayload });
+             if (updateErr) {
+                 alert('Could not save your updated address: ' + updateErr.message);
+                 return;
+             }
+         } else {
+             // Guest user: create new account with their checkout details
+             const email = document.getElementById('reg-email')?.value.trim() || '';
+             const password = document.getElementById('reg-password')?.value || '';
+
+             const { error: signUpErr } = await client.auth.signUp({
+                 email,
+                 password,
+                 options: { data: metadataPayload }
+             });
+
+             if (signUpErr) {
+                 alert('Account creation failed: ' + signUpErr.message);
+                 return;
+             }
+         }
+     }
             alert('Please select both a Region and City / Municipality.');
             return;
         }
@@ -819,6 +917,7 @@ function initializePayPalIntegration() {
 
         // Get the shipping region selected on checkout.
         const regionSelect = document.getElementById("ship-region");
+        const citySelect = document.getElementById("ship-city");
         const regionCode = regionSelect?.value || "";
 
         // Send the coupon only when the checkout currently considers it applied.
@@ -828,26 +927,23 @@ function initializePayPalIntegration() {
                 ? "WELCOME20"
                 : "";
 
-               const savedProfileRaw = localStorage.getItem("supabase_user_profile");
-        let shippingAddressPayload = null;
+        // Build shipping payload directly from the checkout form fields (works for both Guests & Logged-In users)
+        const shippingAddressPayload = {
+            full_name: document.getElementById("reg-full-name")?.value.trim() || "Valued Customer",
+            address_line_1: [
+                document.getElementById("ship-unit")?.value.trim(),
+                document.getElementById("ship-street")?.value.trim()
+            ].filter(Boolean).join(" "),
+            address_line_2: document.getElementById("ship-brgy")?.value.trim()
+                ? "Brgy. " + document.getElementById("ship-brgy").value.trim()
+                : "",
+            admin_area_2: citySelect?.options[citySelect.selectedIndex]?.text || "",
+            admin_area_1: regionSelect?.options[regionSelect.selectedIndex]?.text || "",
+            postal_code: document.getElementById("ship-zip")?.value.trim() || "",
+            country_code: "PH"
+        };
 
-        if (savedProfileRaw) {
-            try {
-                const profile = JSON.parse(savedProfileRaw);
-                shippingAddressPayload = {
-                    full_name: [profile.first_name, profile.last_name].filter(Boolean).join(' ') || "Valued Customer",
-                    address_line_1: [profile.ship_unit, profile.ship_street].filter(Boolean).join(' ') || "",
-                    address_line_2: profile.ship_brgy ? 'Brgy. ' + profile.ship_brgy : '',
-                    admin_area_2: profile.ship_city_name || "",
-                    admin_area_1: profile.ship_region_name || profile.ship_city_name || "",
-                    postal_code: profile.ship_zip || "",
-                    country_code: 'PH'
-                };
-            } catch (error) {
-                console.error("Failed to parse cached profile for shipping payload:", error);
-            }
-        }
-       const response = await fetch("/api/orders", {
+        const response = await fetch("/api/orders", {
             method: "POST",
             headers: {
                 "Content-Type": "application/json"
@@ -856,7 +952,7 @@ function initializePayPalIntegration() {
                 cartItems: currentCart,
                 regionCode,
                 couponCode,
-                shipping: shippingAddressPayload // Pass the formatted shipping payload to your backend
+                shipping: shippingAddressPayload
             })
         });
         const orderData = await response.json();
@@ -904,9 +1000,28 @@ onApprove: async function(data, actions) {
         'Payment or receipt confirmation could not be verified.'
     );
 }
+        if (typeof clearCurrentUserCart === 'function') {
+            clearCurrentUserCart();
+        }
         localStorage.removeItem('user_shopping_cart');
+
+        activeCouponRate = 0;
+
+        const couponInput = document.getElementById('coupon-code-input');
+        const couponFeedback = document.getElementById('coupon-feedback-message');
+        const discountWrapper = document.getElementById('coupon-discount-wrapper');
+        const discountLabelEl = document.getElementById('active-coupon-label');
+        const discountEl = document.getElementById('checkout-discount');
+
+        if (couponInput) couponInput.value = '';
+        if (couponFeedback) couponFeedback.textContent = '';
+        if (discountLabelEl) discountLabelEl.textContent = '';
+        if (discountEl) discountEl.textContent = '-₱0.00';
+        if (discountWrapper) discountWrapper.style.display = 'none';
+        
         if (typeof updateGlobalCartBadges === 'function') updateGlobalCartBadges();
         renderCheckoutOrderSummary();
+
 
         if (typeof window.showReceiptModal === 'function') {
             window.showReceiptModal(captureData.receiptToken);

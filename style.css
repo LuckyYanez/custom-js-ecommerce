@@ -1775,10 +1775,10 @@ body.side-cart-active::after {
 
 #checkout-registration-form input[readonly],
 #checkout-registration-form select:disabled {
-    background-color: #f3f4f6;
-    color: #6b7280;
-    cursor: not-allowed;
-    border-color: #d1d5db;
+    background-color: #f3f4f6 !important;
+    color: #6b7280 !important;
+    cursor: not-allowed !important;
+    border-color: #d1d5db !important;
 }
 
 .form-address-fieldset, .form-contact-fieldset {
@@ -2364,4 +2364,195 @@ body.side-cart-active::after {
     .receipt-actions a {
         width: 100%;
     }
+}
+
+.react-search-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.12);
+    z-index: 1000;
+    max-height: 360px;
+    overflow-y: auto;
+}
+
+.react-search-empty {
+    padding: 16px;
+    text-align: center;
+    color: #6b7280;
+    font-size: 0.9rem;
+}
+
+.react-search-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-bottom: 1px solid #f3f4f6;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.react-search-item:last-child {
+    border-bottom: none;
+}
+
+.react-search-item:hover {
+    background-color: #f9fafb;
+}
+
+.react-search-thumb {
+    width: 44px;
+    height: 44px;
+    object-fit: cover;
+    border-radius: 6px;
+    flex-shrink: 0;
+}
+
+.react-search-meta {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+}
+
+.react-search-brand {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    color: #6b7280;
+}
+
+.react-search-name {
+    font-size: 0.9rem;
+    color: #111827;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.react-search-price {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #111827;
+}
+
+/* Active Heart Icon State */
+.wishlist-btn.active .wishlist-icon-img,
+.wishlist-btn.favorited .wishlist-icon-img {
+    filter: invert(27%) sepia(89%) saturate(6095%) hue-rotate(351deg) brightness(95%) contrast(96%);
+    transform: scale(1.1);
+}
+
+/* Wishlist Slide-Out Drawer */
+.wishlist-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 9998;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.wishlist-drawer-panel {
+    width: 100%;
+    max-width: 380px;
+    height: 100%;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    padding: 22px;
+    box-sizing: border-box;
+    overflow-y: auto;
+}
+
+.wishlist-drawer-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #e5e7eb;
+    padding-bottom: 14px;
+    margin-bottom: 16px;
+}
+
+.wishlist-drawer-header h3 {
+    margin: 0;
+    font-size: 1.15rem;
+}
+
+.wishlist-drawer-close {
+    background: none;
+    border: none;
+    font-size: 1.6rem;
+    cursor: pointer;
+    color: #4b5563;
+}
+
+.wishlist-empty-state {
+    text-align: center;
+    padding: 48px 16px;
+    color: #6b7280;
+}
+
+.wishlist-item-card {
+    display: flex;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid #f3f4f6;
+}
+
+.wishlist-item-card img {
+    width: 68px;
+    height: 68px;
+    object-fit: cover;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.wishlist-item-info {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.wishlist-item-brand {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    color: #6b7280;
+}
+
+.wishlist-item-info h4 {
+    margin: 0;
+    font-size: 0.92rem;
+    cursor: pointer;
+}
+
+.wishlist-item-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.wishlist-view-btn {
+    padding: 5px 10px;
+    background: #111827;
+    color: #ffffff;
+    border: none;
+    border-radius: 5px;
+    font-size: 0.78rem;
+    cursor: pointer;
+}
+
+.wishlist-remove-btn {
+    padding: 5px 10px;
+    background: #ffffff;
+    color: #dc2626;
+    border: 1px solid #fecaca;
+    border-radius: 5px;
+    font-size: 0.78rem;
+    cursor: pointer;
 }

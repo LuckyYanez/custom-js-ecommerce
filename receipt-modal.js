@@ -16,7 +16,6 @@
         }
 
         const parts = [
-            address.full_name,
             address.unit,
             address.street,
             address.barangay || address.brgy,
@@ -34,7 +33,6 @@
     async function injectReceiptModalMarkup() {
         let backdrop = document.getElementById('receipt-modal-backdrop');
 
-        // If we're on index.html or a product page, fetch the markup from success.html
         if (!backdrop) {
             const response = await fetch('/success.html');
             if (!response.ok) throw new Error('Could not load success.html template.');
@@ -62,10 +60,17 @@
             }
         });
 
-        document.getElementById('close-receipt-modal').addEventListener('click', closeModal);
-        document.getElementById('modal-error-close-btn').addEventListener('click', closeModal);
-        document.getElementById('modal-continue-shopping').addEventListener('click', closeModal);
-        document.getElementById('modal-print-receipt').addEventListener('click', () => window.print());
+        const closeBtn = document.getElementById('close-receipt-modal');
+        if (closeBtn) closeBtn.addEventListener('click', closeModal);
+
+        const errorCloseBtn = document.getElementById('modal-error-close-btn');
+        if (errorCloseBtn) errorCloseBtn.addEventListener('click', closeModal);
+
+        const continueBtn = document.getElementById('modal-continue-shopping');
+        if (continueBtn) continueBtn.addEventListener('click', closeModal);
+
+        const printBtn = document.getElementById('modal-print-receipt');
+        if (printBtn) printBtn.addEventListener('click', () => window.print());
 
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && !backdrop.hidden && !backdrop.classList.contains('receipt-standalone-mode')) {
@@ -83,17 +88,19 @@
 
         if (options.standalone) {
             backdrop.classList.add('receipt-standalone-mode');
-            closeBtn.hidden = true;
-            continueBtn.onclick = () => { window.location.href = 'index.html'; };
+            if (closeBtn) closeBtn.hidden = true;
+            if (continueBtn) {
+                continueBtn.onclick = () => { window.location.href = 'index.html'; };
+            }
         }
 
         const loadingEl = document.getElementById('modal-receipt-loading');
         const errorEl = document.getElementById('modal-receipt-error');
         const contentEl = document.getElementById('modal-receipt-content');
 
-        loadingEl.hidden = false;
-        errorEl.hidden = true;
-        contentEl.hidden = true;
+        if (loadingEl) loadingEl.hidden = false;
+        if (errorEl) errorEl.hidden = true;
+        if (contentEl) contentEl.hidden = true;
         backdrop.hidden = false;
         document.body.style.overflow = 'hidden';
 
@@ -105,60 +112,87 @@
                 throw new Error(order.error || 'Unable to retrieve your order.');
             }
 
+            const setModalText = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = val ?? '';
+                else console.warn('Receipt modal: missing element #' + id);
+            };
+
             const status = String(order.status || '').toUpperCase();
             const isCompleted = status === 'COMPLETED';
 
-            document.getElementById('modal-receipt-title').textContent =
-                isCompleted ? 'Thank You.' : 'Order Received';
-            document.getElementById('modal-receipt-message').textContent =
+            setModalText('modal-receipt-title', isCompleted ? 'Thank You.' : 'Order Received');
+            setModalText(
+                'modal-receipt-message',
                 isCompleted
                     ? 'Your payment has been confirmed. Keep this receipt for your records.'
-                    : 'Your order is saved, but payment is not yet confirmed.';
-            document.getElementById('modal-receipt-status').textContent = status;
-            document.getElementById('modal-receipt-payment-status').textContent = status;
-            document.getElementById('modal-receipt-order-id').textContent = order.id;
-            document.getElementById('modal-receipt-date').textContent = order.created_at
-                ? new Date(order.created_at).toLocaleString('en-PH')
-                : '—';
-            document.getElementById('modal-receipt-shipping-address').textContent =
-                formatShippingAddress(order.shipping_address);
+                    : 'Your order is saved, but payment is not yet confirmed.'
+            );
+            setModalText('modal-receipt-status', status);
+            setModalText('modal-receipt-payment-status', status);
+            setModalText('modal-receipt-order-id', order.id);
+            setModalText(
+                'modal-receipt-date',
+                order.created_at ? new Date(order.created_at).toLocaleString('en-PH') : '—'
+            );
+            setModalText('modal-receipt-shipping-address', formatShippingAddress(order.shipping_address));
 
             const itemsBody = document.getElementById('modal-receipt-items-body');
-            itemsBody.replaceChildren();
+            if (itemsBody) {
+                itemsBody.replaceChildren();
 
-            for (const item of (order.order_items || [])) {
-                const row = document.createElement('tr');
+                for (const item of (order.order_items || [])) {
+                    const row = document.createElement('tr');
 
-                const productCell = document.createElement('td');
-                productCell.textContent =
-                    (item.product_name || item.product_id || 'Product') +
-                    (item.size ? ' (Size: ' + item.size + ')' : '');
+                    const productCell = document.createElement('td');
+                    productCell.textContent =
+                        (item.product_name || item.product_id || 'Product') +
+                        (item.size ? ' (Size: ' + item.size + ')' : '');
 
-                const quantityCell = document.createElement('td');
-                quantityCell.textContent = String(item.quantity);
+                    const quantityCell = document.createElement('td');
+                    quantityCell.textContent = String(item.quantity);
 
-                const unitPriceCell = document.createElement('td');
-                unitPriceCell.textContent = formatMoney(item.unit_price);
+                    const unitPriceCell = document.createElement('td');
+                    unitPriceCell.textContent = formatMoney(item.unit_price);
 
-                const totalCell = document.createElement('td');
-                totalCell.textContent = formatMoney(Number(item.unit_price) * Number(item.quantity));
+                    const totalCell = document.createElement('td');
+                    totalCell.textContent = formatMoney(Number(item.unit_price) * Number(item.quantity));
 
-                row.append(productCell, quantityCell, unitPriceCell, totalCell);
-                itemsBody.appendChild(row);
+                    row.append(productCell, quantityCell, unitPriceCell, totalCell);
+                    itemsBody.appendChild(row);
+                }
             }
 
-            document.getElementById('modal-receipt-subtotal').textContent = formatMoney(order.subtotal);
-            document.getElementById('modal-receipt-discount').textContent = '-' + formatMoney(order.discount_amount);
-            document.getElementById('modal-receipt-shipping').textContent = formatMoney(order.shipping_cost);
-            document.getElementById('modal-receipt-total').textContent = formatMoney(order.total);
+            setModalText('modal-receipt-subtotal', formatMoney(order.subtotal));
 
-            loadingEl.hidden = true;
-            contentEl.hidden = false;
+            // Separated Coupon Discount (20% Off)
+            const discountAmount = Number(order.discount_amount) || 0;
+            const discountRow = document.getElementById('modal-receipt-discount-row');
+            if (discountRow) {
+                discountRow.style.display = discountAmount > 0 ? 'flex' : 'none';
+            }
+            setModalText('modal-receipt-discount', '-' + formatMoney(discountAmount));
+
+            // Separated Free Shipping Savings
+            const shippingCost = Number(order.shipping_cost) || 0;
+            const shippingEl = document.getElementById('modal-receipt-shipping');
+            if (shippingEl) {
+                if (shippingCost === 0 && Number(order.subtotal) >= 5000) {
+                    shippingEl.innerHTML = `<s style="color:#9ca3af; font-weight:400; margin-right:6px;">₱150.00</s> <span style="color:#166534;">Free</span>`;
+                } else {
+                    shippingEl.textContent = formatMoney(shippingCost);
+                }
+            }
+
+            setModalText('modal-receipt-total', formatMoney(order.total));
+
+            if (loadingEl) loadingEl.hidden = true;
+            if (contentEl) contentEl.hidden = false;
         } catch (err) {
             console.error('Receipt modal error:', err);
-            loadingEl.hidden = true;
-            errorEl.hidden = false;
-            document.getElementById('modal-receipt-error-message').textContent = err.message;
+            if (loadingEl) loadingEl.hidden = true;
+            if (errorEl) errorEl.hidden = false;
+            setModalText('modal-receipt-error-message', err.message);
         }
     };
 })();
