@@ -239,7 +239,6 @@ const productCatalog = [
   }
 ];
 
-
 // Target your empty HTML element containers
 const gridContainer = document.getElementById('product-grid');
 const totalCountElement = document.querySelector('.total-count');
@@ -391,6 +390,9 @@ const sizeLinks = document.querySelectorAll('.size-filter .item a');
 // ==========================================================================
 function applyActiveSidebarFilters() {
     const filteredProducts = productCatalog.filter(product => {
+            if (String(product.status || '').toLowerCase() === 'discontinued') {
+            return false;
+        }
         
         // A. Availability Check
         if (filterState.onlyAvailable) {
