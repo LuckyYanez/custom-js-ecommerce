@@ -116,7 +116,8 @@ function initializeCouponInteraction() {
 //  API ENDPOINT A: Create Order (Enforces Strict Regional Matrices & Surcharges)
 app.post('/api/orders', async (req, res) => {
     try {
-        const { cartItems, regionCode, couponCode, shipping } = req.body;
+        const { cartItems, regionCode, couponCode, shipping, customerEmail, userId } = req.body;
+        const normalizedEmail = String(customerEmail || '').trim().toLowerCase();
         
         console.log(" PayPal order request:", {
             regionCode,
@@ -163,12 +164,43 @@ app.post('/api/orders', async (req, res) => {
             }
 
             // Size Surcharge Logic Integration
+            if (String(trueProduct.status || '').toLowerCase() === 'discontinued') {
+                return res.status(409).json({
+                    error: `${trueProduct.name} is no longer available for purchase.`
+                });
+            }
+
+            // Size Surcharge & Live Stock Check
             let sizeSurcharge = 0;
+            let catalogSizeStock = 0;
+
             if (trueProduct.sizes && Array.isArray(trueProduct.sizes)) {
                 const matchedSizeObj = trueProduct.sizes.find(s => String(s.size) === String(userItem.size));
-                if (matchedSizeObj && matchedSizeObj.surcharge) {
+                if (!matchedSizeObj) {
+                    return res.status(400).json({
+                        error: `Size US ${userItem.size} is invalid for ${trueProduct.name}.`
+                    });
+                }
+                if (matchedSizeObj.surcharge) {
                     sizeSurcharge = parseFloat(matchedSizeObj.surcharge);
                 }
+                catalogSizeStock = Number(matchedSizeObj.stock ?? 0);
+            }
+
+            // Check live stock in Supabase product_inventory (falls back to products.json stock if not seeded yet)
+            const { data: invRow } = await supabaseAdmin
+                .from('product_inventory')
+                .select('stock')
+                .eq('product_id', String(trueProduct.id))
+                .eq('size', String(userItem.size))
+                .maybeSingle();
+
+            const availableStock = invRow ? Number(invRow.stock) : catalogSizeStock;
+
+            if (availableStock < itemQty) {
+                return res.status(409).json({
+                    error: `Insufficient stock for ${trueProduct.name} (Size US ${userItem.size}). Only ${availableStock} left.`
+                });
             }
             
             const finalItemUnitPrice = Number(
@@ -245,7 +277,35 @@ const normalizedCouponCode = String(couponCode || "")
 
 let discountAmount = 0;
 
-if (normalizedCouponCode === "WELCOME20") {
+if (normalizedCouponCode) {
+    if (normalizedCouponCode !== "WELCOME20") {
+        return res.status(400).json({ error: "Invalid coupon code." });
+    }
+
+    if (!normalizedEmail) {
+        return res.status(400).json({
+            error: "An email address is required to verify first-timer coupon eligibility."
+        });
+    }
+
+    const { data: priorOrders, error: couponCheckError } = await supabaseAdmin
+        .from('orders')
+        .select('id')
+        .eq('customer_email', normalizedEmail)
+        .eq('status', 'PAID')
+        .limit(1);
+
+    if (couponCheckError) {
+        console.error("Coupon eligibility check failed:", couponCheckError);
+        return res.status(500).json({ error: "Unable to verify coupon eligibility." });
+    }
+
+    if (priorOrders && priorOrders.length > 0) {
+        return res.status(409).json({
+            error: "WELCOME20 is for first-time orders only and has already been used with this email."
+        });
+    }
+
     discountAmount = calculatedTotal * 0.20;
 }
 
@@ -355,14 +415,18 @@ const { error: orderInsertError } = await supabaseAdmin
     .from('orders')
     .insert({
         id: databaseOrderId,
+        user_id: userId || null,
         paypal_order_id: orderData.id,
         receipt_token: receiptToken,
+        payment_status: 'UNPAID',
         status: 'PENDING',
         currency: 'PHP',
         subtotal: Number(calculatedTotal.toFixed(2)),
         discount_amount: Number(discountAmount.toFixed(2)),
         shipping_cost: Number(computedShippingFee.toFixed(2)),
         total: Number(grandFinalTotal),
+        customer_email: normalizedEmail || null,
+        payment_method: 'PayPal',
         shipping_address: savedShippingAddress,
         created_at: now,
         updated_at: now
@@ -482,23 +546,27 @@ app.post('/api/orders/:orderId/capture', async (req, res) => {
 
         const captureData = await response.json();
 
-        if (!response.ok) {
-            console.error(" PAYPAL CAPTURE ENGINE REJECTION:", captureData);
-            return res.status(response.status).json(captureData);
-        }
+        // 1. If PayPal DECLINED or failed the capture:
+        if (!response.ok || captureData.status !== 'COMPLETED') {
+            await supabaseAdmin
+                .from('orders')
+                .update({
+                    payment_status: 'DECLINED',
+                    status: 'DECLINED',
+                    updated_at: new Date().toISOString()
+                })
+                .eq('paypal_order_id', orderId);
 
-        // Only mark the order completed when PayPal confirms a completed capture.
-        const completedCapture = captureData.purchase_units
-            ?.flatMap(unit => unit.payments?.captures || [])
-            .find(capture => capture.status === 'COMPLETED');
-
-        if (captureData.status !== 'COMPLETED' || !completedCapture) {
-            console.error(' PAYPAL HAS NOT CONFIRMED A COMPLETED CAPTURE:', captureData);
-            return res.status(409).json({
-                error: 'PayPal has not confirmed a completed payment.',
-                status: captureData.status
+            console.warn(` PAYPAL CAPTURE DECLINED FOR ORDER: ${orderId}`);
+            return res.status(response.status || 400).json({
+                error: captureData.message || 'Payment was declined by PayPal.',
+                details: captureData
             });
         }
+
+        // 2. If PayPal SUCCEEDED (captureData.status === 'COMPLETED'):
+        const captureId =
+            captureData.purchase_units?.[0]?.payments?.captures?.[0]?.id || captureData.id;
 
         // Verify the captured amount and currency against the saved order.
         const capturedAmount = Number(completedCapture.amount?.value);
@@ -527,7 +595,7 @@ app.post('/api/orders/:orderId/capture', async (req, res) => {
         const { error: updateError } = await supabaseAdmin
             .from('orders')
             .update({
-                status: 'COMPLETED',
+                status: 'PENDING',
                 updated_at: new Date().toISOString()
             })
             .eq('id', savedOrder.id);
@@ -544,6 +612,34 @@ app.post('/api/orders/:orderId/capture', async (req, res) => {
 
         console.log(` SUCCESS: PayPal captured order ${orderId}`);
         console.log(` SUPABASE ORDER MARKED COMPLETED: ${savedOrder.id}`);
+        const { data: capturedItems } = await supabaseAdmin
+            .from('order_items')
+            .select('product_id, size, quantity')
+            .eq('order_id', savedOrder.id);
+
+        for (const item of (capturedItems || [])) {
+            // Ensure row exists in product_inventory before decrementing (seeds from products.json on first purchase)
+            const catalogProd = productCatalog.find(p => String(p.id) === String(item.product_id));
+            const catalogSize = catalogProd?.sizes?.find(s => String(s.size) === String(item.size));
+            const initialStock = Number(catalogSize?.stock ?? 0);
+
+            await supabaseAdmin
+                .from('product_inventory')
+                .upsert(
+                    { product_id: String(item.product_id), size: String(item.size), stock: initialStock },
+                    { onConflict: 'product_id,size', ignoreDuplicates: true }
+                );
+
+            const { data: deducted, error: stockErr } = await supabaseAdmin.rpc('decrement_product_stock', {
+                p_product_id: String(item.product_id),
+                p_size: String(item.size),
+                p_qty: Number(item.quantity)
+            });
+
+            if (stockErr || !deducted) {
+                console.warn('Stock deduction warning after capture:', { orderId: savedOrder.id, item, stockErr });
+            }
+        }
 
         res.json({
             ...captureData,
@@ -638,6 +734,27 @@ app.get('${PSGC_API}/regions/:regionId/cities', async (req, res) => {
 }
 });
 
+app.post('/api/auth/check-email', async (req, res) => {
+    try {
+        const email = String(req.body.email || '').trim().toLowerCase();
+        if (!email) {
+            return res.status(400).json({ error: 'Email is required.' });
+        }
+
+        const { data, error } = await supabaseAdmin.auth.admin.listUsers();
+        if (error) throw error;
+
+        const exists = (data?.users || []).some(
+            (u) => String(u.email || '').trim().toLowerCase() === email
+        );
+
+        return res.json({ exists });
+    } catch (err) {
+        console.error('Email check failed:', err);
+        return res.status(500).json({ error: 'Unable to verify email availability.' });
+    }
+});
+
 app.post('/api/coupons/validate', async (req, res) => {
     const { code, email } = req.body;
     if (String(code || '').trim().toUpperCase() !== 'WELCOME20') {
@@ -651,7 +768,7 @@ app.post('/api/coupons/validate', async (req, res) => {
         .from('orders')
         .select('id')
         .eq('customer_email', email.trim().toLowerCase())
-        .eq('status', 'COMPLETED')
+        .eq('payment_status', 'PAID')
         .limit(1);
 
     if (priorOrders && priorOrders.length > 0) {
@@ -667,14 +784,27 @@ app.post('/api/coupons/validate', async (req, res) => {
 // STATIC ASSETS LAYER (Kept safely at the bottommost part)
 // ------------------------------------------------------------------------
 
-app.use('/vendor/supabase.js', express.static(path.join(__dirname, 'node_modules/@supabase/supabase-js/dist/umd/supabase.js')));
-app.use('/vendor/react.js', express.static(path.join(__dirname, 'node_modules/react/umd/react.production.min.js')));
-app.use('/vendor/react-dom.js', express.static(path.join(__dirname, 'node_modules/react-dom/umd/react-dom.production.min.js')));
+app.get('/vendor/supabase.js', (req, res) => {
+    res.sendFile(path.join(__dirname, 'node_modules', '@supabase', 'supabase-js', 'dist', 'umd', 'supabase.js'));
+});
+
 app.use(express.static(__dirname));
+
 app.get('/', (req, res) => {
-res.sendFile(path.join(__dirname, 'index.html'));
+    res.sendFile(path.join(__dirname, 'index.html'));
 });
+
 app.get('/account', (req, res) => {
-res.sendFile(path.join(__dirname, 'account.html'));
+    res.sendFile(path.join(__dirname, 'account.html'));
 });
+
+app.use((req, res) => {
+    if (req.path.startsWith('/api/')) {
+        return res.status(404).json({ error: 'API endpoint not found.' });
+    }
+    return res.status(404).sendFile(path.join(__dirname, '404.html'));
+});
+
 app.listen(PORT, () => console.log(` Success: Server listening cleanly on active port ${PORT}`));
+
+

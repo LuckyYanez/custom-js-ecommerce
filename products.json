@@ -274,5 +274,51 @@
     { "size": "10.5", "surcharge": 250.00, "stock": 3 },
     { "size": "11", "surcharge": 250.00, "stock": 2 }
     ]
+  },
+  {
+    "id": "nike-ja4-purple-atomic-pink",
+    "name": "Ja 4 Men's Basketball Shoes",
+    "status": "discontinued",
+    "brand": "Nike",
+    "gender": "men",
+    "color": ["black", "white", "red"],
+    "price": 7095.00,
+    "description": "Engineered for explosive vertical lift, rapid lateral cuts, and high-velocity court control. The Nike Ja 4 combines a lightweight, breathable engineered mesh upper with a reinforced midfoot containment harness to keep your foot locked in during sudden directional shifts. Equipped with a responsive forefoot Zoom Air unit and a high-abrasion multidirectional traction outsole, it delivers court-gripping stability and cushioned landings from tip-off to the final buzzer.",
+    "slogan": "Explosive court agility built for relentless above-the-rim play.",
+    "attributes": {
+      "Upper": "Lightweight Engineered Mesh & Synthetic Containment Overlays",
+      "Cushioning": "Forefoot Air Zoom Unit with Dual-Density Foam Carrier",
+      "Outsole": "High-Abrasion Multidirectional Court-Grip Rubber",
+      "Midfoot": "Reinforced Lateral Stability Wing & Lockdown Cage",
+      "Best For": "Indoor hardwood basketball, explosive guards, and quick-cut agility"
+    },
+    "images": {
+      "main1": "assets/Shoes/shoes-whitered1.webp",
+      "main2": "assets/Shoes/shoes-whitered2.webp",
+      "main3": "assets/Shoes/shoes-whitered3.webp",
+      "main4": "assets/Shoes/shoes-whitered4.webp",
+      "thumb1": "assets/Shoes/shoes-whitered%20icon1.webp",
+      "thumb2": "assets/Shoes/shoes-whitered%20icon2.webp",
+      "thumb3": "assets/Shoes/shoes-whitered%20icon3.webp",
+      "thumb4": "assets/Shoes/shoes-whitered%20icon4.webp"
+    },
+    "isOnSale": false,
+    "saleDiscountPercentage": 20,
+    "saleEndsAt": "",
+    "sizes": [
+      { "size": "5", "surcharge": 0, "stock": 0 },
+      { "size": "5.5", "surcharge": 0, "stock": 0 },
+      { "size": "6", "surcharge": 0, "stock": 0 },
+      { "size": "6.5", "surcharge": 0, "stock": 0 },
+      { "size": "7", "surcharge": 0, "stock": 0 },
+      { "size": "7.5", "surcharge": 0, "stock": 0 },
+      { "size": "8", "surcharge": 0, "stock": 0 },
+      { "size": "8.5", "surcharge": 0, "stock": 0 },
+      { "size": "9", "surcharge": 0, "stock": 0 },
+      { "size": "9.5", "surcharge": 0, "stock": 0 },
+      { "size": "10", "surcharge": 250.00, "stock": 0 },
+      { "size": "10.5", "surcharge": 250.00, "stock": 0 },
+      { "size": "11", "surcharge": 250.00, "stock": 0 }
+    ]
   }
 ]

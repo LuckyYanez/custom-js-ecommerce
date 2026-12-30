@@ -286,6 +286,8 @@ async function loadAndInjectSharedCartMarkup() {
 
                         let activeUserRegionCode = "";
                         let shippingAddressPayload = null;
+                        let activeUserId = null;
+                        let activeUserEmail = "";
 
                         const activeClient = window.supabaseClient;
                         if (activeClient?.auth) {
@@ -311,6 +313,8 @@ async function loadAndInjectSharedCartMarkup() {
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({
                                 cartItems: currentCart,
+                                userId: activeUserId,
+                                customerEmail: activeUserEmail,
                                 regionCode: activeUserRegionCode,
                                 shipping: shippingAddressPayload
                             })

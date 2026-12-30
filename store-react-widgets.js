@@ -78,15 +78,19 @@
             return () => document.removeEventListener('mousedown', handleClickOutside);
         }, []);
 
-        function handleSelectProduct(productId) {
+        function handleSelectProduct(product) {
             setIsOpen(false);
-            window.location.href = getProductDetailUrl(productId);
+            if (product.isDiscontinued) {
+                window.location.href = `index.html?q=${encodeURIComponent(product.id)}`;
+            } else {
+                window.location.href = getProductDetailUrl(product.id);
+            }
         }
 
-        function handleFormSubmit(ev) {
-            ev.preventDefault();
+            function handleFormSubmit(ev) {
+          ev.preventDefault();
             if (filteredProducts.length > 0) {
-                handleSelectProduct(filteredProducts[0].id);
+            handleSelectProduct(filteredProducts[0]);
             }
         }
 
@@ -157,13 +161,14 @@
                         : filteredProducts.map((product) => {
                               const thumb = getProductThumbnail(product);
 
-                                    return e(
-                                  'div',
-                                  {
-                                      key: product.id,
-                                      className: 'react-search-item',
-                                      onClick: () => handleSelectProduct(product.id)
-                                  },
+                                return e(
+                                'div',
+                                {
+                                key: product.id,
+                                className: 'react-search-item',
+                                onClick: () => handleSelectProduct(product)
+                                },
+
                                   e('img', { src: thumb, alt: product.name, className: 'react-search-thumb' }),
                                   e(
                                       'div',

@@ -118,9 +118,21 @@
                 else console.warn('Receipt modal: missing element #' + id);
             };
 
+            const deliveryStatus = String(order.status || 'PENDING').toUpperCase();
+            const paymentStatus = String(order.payment_status || (deliveryStatus === 'COMPLETED' ? 'PAID' : 'UNPAID')).toUpperCase();
+            const isPaid = paymentStatus === 'PAID';
             const status = String(order.status || '').toUpperCase();
             const isCompleted = status === 'COMPLETED';
 
+            setModalText('modal-receipt-title', isPaid ? 'Thank You.' : 'Order Received');
+            setModalText(
+                'modal-receipt-message',
+                isPaid
+                    ? 'Your payment has been confirmed. Your order is now being prepared for delivery.'
+                    : 'Your order is saved, but payment is not yet confirmed.'
+            );
+            setModalText('modal-receipt-status', deliveryStatus);
+            setModalText('modal-receipt-payment-status', paymentStatus);
             setModalText('modal-receipt-title', isCompleted ? 'Thank You.' : 'Order Received');
             setModalText(
                 'modal-receipt-message',

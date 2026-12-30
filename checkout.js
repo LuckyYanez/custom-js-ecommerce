@@ -310,9 +310,8 @@ function initializeCouponInteraction() {
     if (!btn || !input) return;
 
     btn.addEventListener('click', async () => {
-            const currentCart = typeof getFreshCartState === 'function' ? getFreshCartState() : [];
+        const currentCart = typeof getFreshCartState === 'function' ? getFreshCartState() : [];
 
-        // 1. State Guard: Do not allow applying a coupon to an empty cart
         if (currentCart.length === 0) {
             activeCouponRate = 0;
             input.value = '';
@@ -323,18 +322,35 @@ function initializeCouponInteraction() {
             renderCheckoutOrderSummary();
             return;
         }
-        const code = input.value.trim().toUpperCase();
-        const email = document.getElementById('reg-email')?.value.trim() || '';
 
+        const code = input.value.trim().toUpperCase();
         if (code === '') {
             activeCouponRate = 0;
-            feedback.textContent = '';
+            if (feedback) feedback.textContent = '';
             renderCheckoutOrderSummary();
             return;
         }
 
-        feedback.textContent = 'Checking coupon eligibility...';
-        feedback.style.color = '#555';
+        // Require the user to be signed in before applying a first-timer coupon
+        const client = window.supabaseClient;
+        const { data: { session } } = client?.auth ? await client.auth.getSession() : { data: { session: null } };
+
+        if (!session?.user?.email) {
+            activeCouponRate = 0;
+            if (feedback) {
+                feedback.innerHTML = 'First-timer promo codes are for registered members. <a href="account.html" style="text-decoration:underline; font-weight:600;">Sign in to your account</a> to use WELCOME20.';
+                feedback.style.color = '#d35400';
+            }
+            renderCheckoutOrderSummary();
+            return;
+        }
+
+        const email = session.user.email.trim();
+
+        if (feedback) {
+            feedback.textContent = 'Checking coupon eligibility...';
+            feedback.style.color = '#555';
+        }
 
         try {
             const res = await fetch('/api/coupons/validate', {
@@ -346,23 +362,30 @@ function initializeCouponInteraction() {
 
             if (res.ok && data.valid) {
                 activeCouponRate = data.rate || 0.20;
-                feedback.textContent = data.message;
-                feedback.style.color = '#2ecc71';
-                input.value="";
+                input.value = '';
+                if (feedback) {
+                    feedback.textContent = data.message;
+                    feedback.style.color = '#2ecc71';
+                }
             } else {
                 activeCouponRate = 0;
-                feedback.textContent = data.message || 'Coupon cannot be applied.';
-                feedback.style.color = '#e74c3c';
+                if (feedback) {
+                    feedback.textContent = data.message || 'Coupon cannot be applied.';
+                    feedback.style.color = '#e74c3c';
+                }
             }
         } catch (err) {
             activeCouponRate = 0;
-            feedback.textContent = 'Unable to verify coupon right now.';
-            feedback.style.color = '#e74c3c';
+            if (feedback) {
+                feedback.textContent = 'Unable to verify coupon right now.';
+                feedback.style.color = '#e74c3c';
+            }
         }
 
         renderCheckoutOrderSummary();
     });
 }
+
 
 // 3. CHECKOUT QUANTITY MODIFIERS
 window.modifyCheckoutQty = function(index, delta) {
@@ -678,83 +701,123 @@ function initializeExplicitFormSubmission() {
         const shipCity = document.getElementById('ship-city');
 
         if (!shipRegion?.value || !shipCity?.value) {
-            const accountCheckbox = document.getElementById('save-info-account-checkbox');
-     const client = window.supabaseClient;
-
-     if (accountCheckbox && accountCheckbox.checked && client?.auth) {
-         const fullNameParts = (document.getElementById('reg-full-name')?.value || '').trim().split(/\s+/);
-         const firstName = fullNameParts.shift() || '';
-         const lastName = fullNameParts.join(' ');
-
-         const metadataPayload = {
-             first_name: firstName,
-             last_name: lastName,
-             phone: document.getElementById('reg-phone')?.value.trim() || '',
-             ship_unit: document.getElementById('ship-unit')?.value.trim() || '',
-             ship_street: document.getElementById('ship-street')?.value.trim() || '',
-             ship_brgy: document.getElementById('ship-brgy')?.value.trim() || '',
-             ship_zip: document.getElementById('ship-zip')?.value.trim() || '',
-             ship_region_code: shipRegion.value,
-             ship_city_code: shipCity.value,
-             ship_city_name: shipCity.options[shipCity.selectedIndex]?.text || '',
-             ship_region_name: shipRegion.options[shipRegion.selectedIndex]?.text || ''
-         };
-
-         const { data: { session } } = await client.auth.getSession();
-
-         if (session?.user) {
-             // Logged-in user: update default delivery address
-             const { error: updateErr } = await client.auth.updateUser({ data: metadataPayload });
-             if (updateErr) {
-                 alert('Could not save your updated address: ' + updateErr.message);
-                 return;
-             }
-         } else {
-             // Guest user: create new account with their checkout details
-             const email = document.getElementById('reg-email')?.value.trim() || '';
-             const password = document.getElementById('reg-password')?.value || '';
-
-             const { error: signUpErr } = await client.auth.signUp({
-                 email,
-                 password,
-                 options: { data: metadataPayload }
-             });
-
-             if (signUpErr) {
-                 alert('Account creation failed: ' + signUpErr.message);
-                 return;
-             }
-         }
-     }
             alert('Please select both a Region and City / Municipality.');
             return;
         }
 
+        const accountCheckbox = document.getElementById('save-info-account-checkbox');
+        const client = window.supabaseClient;
+        let accountStatusNote = '';
+
+        // Handle saving default address (logged-in) or creating a new account (guest opt-in)
+        if (accountCheckbox && accountCheckbox.checked && client?.auth) {
+            const fullNameParts = (document.getElementById('reg-full-name')?.value || '').trim().split(/\s+/);
+            const firstName = fullNameParts.shift() || '';
+            const lastName = fullNameParts.join(' ');
+
+            const metadataPayload = {
+                first_name: firstName,
+                last_name: lastName,
+                phone: document.getElementById('reg-phone')?.value.trim() || '',
+                ship_unit: document.getElementById('ship-unit')?.value.trim() || '',
+                ship_street: document.getElementById('ship-street')?.value.trim() || '',
+                ship_brgy: document.getElementById('ship-brgy')?.value.trim() || '',
+                ship_zip: document.getElementById('ship-zip')?.value.trim() || '',
+                ship_region_code: shipRegion.value,
+                ship_city_code: shipCity.value,
+                ship_city_name: shipCity.options[shipCity.selectedIndex]?.text || '',
+                ship_region_name: shipRegion.options[shipRegion.selectedIndex]?.text || ''
+            };
+
+            const { data: { session } } = await client.auth.getSession();
+
+            if (session?.user) {
+                // Logged-in user updating their saved address
+                const { error: updateErr } = await client.auth.updateUser({ data: metadataPayload });
+                if (updateErr) {
+                    alert('Could not save your updated address: ' + updateErr.message);
+                    return;
+                }
+                accountStatusNote = ' Default delivery address saved.';
+            } else {
+                // Guest opting to create a new account during checkout
+                const email = document.getElementById('reg-email')?.value.trim() || '';
+                const password = document.getElementById('reg-password')?.value || '';
+
+                // 1. Server-side check against Supabase Auth users
+                const checkRes = await fetch('/api/auth/check-email', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email })
+                });
+
+                if (!checkRes.ok) {
+                    alert('Unable to verify email availability right now. Please try again.');
+                    return;
+                }
+
+                const checkData = await checkRes.json();
+
+                if (checkData.exists) {
+                    alert('This email is already registered. Please go to Account Page and sign in to your existing account, or uncheck "Create an account" to continue as a guest.');
+                    return;
+                }
+
+                // 2. Proceed with account creation only if email is brand new
+                const { data: signUpData, error: signUpErr } = await client.auth.signUp({
+                    email,
+                    password,
+                    options: {
+                        emailRedirectTo: `${window.location.origin}/account.html`,
+                        data: metadataPayload
+                    }
+                });
+
+                // Detect if email is already registered (Supabase returns an error OR an empty identities array)
+                const alreadyExists =
+                    (signUpErr && /already registered|already exists/i.test(signUpErr.message)) ||
+                    (signUpData?.user && Array.isArray(signUpData.user.identities) && signUpData.user.identities.length === 0);
+
+                if (alreadyExists) {
+                    alert('An account with this email already exists. Please sign in first, or uncheck "Create an account" to continue as a guest.');
+                    return;
+                }
+
+                if (signUpErr) {
+                    alert('Account creation failed: ' + signUpErr.message);
+                    return;
+                }
+
+                accountStatusNote = ' Account created! Please check your email inbox (and spam folder) to confirm your email address.';
+            }
+        }
+
         isUserDataValidated = true;
 
-        // If user was in "Edit details" mode, exit edit mode and re-lock fields
+        // Exit edit mode and re-lock fields if the user was editing
         if (editCheckbox && editCheckbox.checked) {
             editCheckbox.checked = false;
             const fieldIds = [
-                "reg-full-name", "reg-email", "reg-phone",
-                "ship-unit", "ship-street", "ship-brgy",
-                "ship-zip", "ship-region", "ship-city"
+                'reg-full-name', 'reg-email', 'reg-phone',
+                'ship-unit', 'ship-street', 'ship-brgy',
+                'ship-zip', 'ship-region', 'ship-city'
             ];
             fieldIds.forEach(id => {
                 const el = document.getElementById(id);
                 if (!el) return;
-                if (el.tagName === "SELECT") el.disabled = true;
+                if (el.tagName === 'SELECT') el.disabled = true;
                 else el.readOnly = true;
             });
         }
 
         if (status) {
-            status.textContent = "Details verified. You can proceed to payment or select Edit to make changes.";
+            status.textContent = 'Details verified! You may now complete your payment below.' + accountStatusNote;
+            status.style.color = '#27ae60';
         }
 
         if (saveBtn) {
-            saveBtn.textContent = "✅ DETAILS VERIFIED";
-            saveBtn.style.background = "#27ae60";
+            saveBtn.textContent = '✅ DETAILS VERIFIED';
+            saveBtn.style.background = '#27ae60';
         }
 
         renderCheckoutOrderSummary();
@@ -772,14 +835,15 @@ function initializeExplicitFormSubmission() {
             isUserDataValidated = false;
             if (paypalActionsRef) paypalActionsRef.disable();
             if (saveBtn) {
-                saveBtn.textContent = "RE-VERIFY UPDATED DETAILS";
-                saveBtn.style.background = "#d35400";
+                saveBtn.textContent = 'RE-VERIFY UPDATED DETAILS';
+                saveBtn.style.background = '#d35400';
             }
             renderCheckoutOrderSummary();
             togglePayPalButtonContainerState(false);
         }
     });
 }
+
 
 // ==========================================================================
 // 7. PAYMENT VISIBILITY STATE
@@ -943,6 +1007,12 @@ function initializePayPalIntegration() {
             country_code: "PH"
         };
 
+        const { data: { session } } = window.supabaseClient?.auth
+        ? await window.supabaseClient.auth.getSession()
+        : { data: { session: null 
+
+        } 
+        };
         const response = await fetch("/api/orders", {
             method: "POST",
             headers: {
@@ -951,6 +1021,8 @@ function initializePayPalIntegration() {
             body: JSON.stringify({
                 cartItems: currentCart,
                 regionCode,
+                userId: session?.user?.id || null,
+                customerEmail: session?.user?.email || document.getElementById("reg-email")?.value.trim() || "",
                 couponCode,
                 shipping: shippingAddressPayload
             })
@@ -1042,13 +1114,11 @@ onApprove: async function(data, actions) {
         // PAYMENT CANCELLED
         // --------------------------------------------------------------
 
-        onCancel: function(data) {
-
-            console.log(
-                "ℹ️ Customer cancelled the PayPal checkout.",
-                data
-            );
-        },
+        onCancel: async function (data) {
+            if (data?.orderID) {
+        await fetch(`/api/orders/${encodeURIComponent(data.orderID)}/cancel`, { method: 'POST' });
+        }
+    },
 
 
         // --------------------------------------------------------------

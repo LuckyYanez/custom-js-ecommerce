@@ -253,7 +253,7 @@ const products = [
   }
 ];
 
-window.addEventListener('load', () => {
+window.addEventListener('load', async () => {
     const detailContainer = document.getElementById('dynamic-detail-container');
     if (!detailContainer) return;
 
@@ -266,13 +266,54 @@ window.addEventListener('load', () => {
         return;
     }
 
-    // B. Resolve product data entry match from local array
-    const currentProduct = products.find(p => p.id === productId);
+    // B. Resolve product from active products array first, falling back to products.json for discontinued items
+    let currentProduct = Array.isArray(products) ? products.find(p => String(p.id) === String(productId)) : null;
+
+    if (!currentProduct) {
+        try {
+            const res = await fetch('/products.json');
+            if (!res.ok) throw new Error(`HTTP ${res.status} loading products.json`);
+
+            const jsonData = await res.json();
+            const allItems = Array.isArray(jsonData) ? jsonData : (jsonData.products || []);
+            const targetId = String(productId).trim().toLowerCase();
+
+            const archivedMatch = allItems.find(
+                p => String(p.id || '').trim().toLowerCase() === targetId
+            );
+
+            if (!archivedMatch) {
+                console.warn('Product ID not found in products.json:', targetId);
+            } else {
+                const normalizedGallery = [];
+                if (archivedMatch.images) {
+                    for (let i = 1; i <= 4; i++) {
+                        const mainPath = archivedMatch.images[`main${i}`];
+                        const thumbPath = archivedMatch.images[`thumb${i}`] || mainPath;
+                        if (mainPath) {
+                            normalizedGallery.push({ main: mainPath, thumb: thumbPath });
+                        }
+                    }
+                }
+
+                currentProduct = {
+                    ...archivedMatch,
+                    gallery: archivedMatch.gallery || normalizedGallery
+                };
+            }
+        } catch (err) {
+            console.error('Error loading archived product from products.json:', err);
+        }
+
+    }
 
     if (!currentProduct) {
         detailContainer.innerHTML = '<div style="padding:50px; text-align:center;">Product not found. <a href="index.html">Return to Shop</a></div>';
         return;
     }
+
+    const isDiscontinued = String(currentProduct.status || '').toLowerCase() === 'discontinued';
+
 
     // C. Setup currency variables
     const isSale = !!currentProduct.isOnSale;
@@ -349,9 +390,10 @@ window.addEventListener('load', () => {
         </nav>
 
         <div class="product-detail-layout">
-            <div class="main-image-viewport-panel">
-                ${stackedImagesHTML}
-            </div>
+         <div class="main-image-viewport-panel ${isDiscontinued ? 'product-discontinued-media' : ''}" style="position:relative;">
+             ${isDiscontinued ? `<div class="product-discontinued-overlay"><span class="product-discontinued-pill">No Longer Available</span></div>` : ''}
+             ${stackedImagesHTML}
+         </div>
 
             <div class="product-info-panel">
                 ${isSale ? `<span class="sale-badge text-badge">Sale</span>` : ''}
@@ -372,6 +414,7 @@ window.addEventListener('load', () => {
                 <ul class="product-specifications-list">
                     ${attributesHTML}
                 </ul>
+                ${isDiscontinued ? `<div class="product-discontinued-notice">We either don't carry this product anymore or it is currently unavailable.</div>` : ''}
 
                 <!-- Size matrix selections -->
                 ${detailSizesHTML}

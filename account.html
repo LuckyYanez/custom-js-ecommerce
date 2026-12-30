@@ -18,15 +18,10 @@
     <!-- =========================
          HEADER
     ========================== -->
-    <header class="main-header">
+    <header class="main-header top-header">
             <a href="index.html" class="logo-link">
                 <img src="assets/logo%20and%20icons/newLogo.webp" alt="JS Portfolio Logo" width="170">
-
-        <div class="main-header-right">
-            <a href="/account" class="nav-link custom-account-link">
-                Account
             </a>
-        </div>
     </header>
 
 
@@ -103,8 +98,11 @@
 
                 </section>
 
-
+<section id=""create-account-section" class="account-card">
                 <!-- CREATE ACCOUNT -->
+                <h2 class="account-creation">
+                    Create an Account
+                </h2>
     <form id="signup-form">
   <div class="form-group">
     <label for="signup-first-name">First Name *</label>
@@ -194,6 +192,7 @@
     Create Account
   </button>
 </form>
+</section>
 
 <p id="signup-message" class="account-message"></p>
             </div>
@@ -345,23 +344,10 @@
                 </section>
 
 
-                <!-- FUTURE ORDERS SECTION -->
-                <section class="account-card">
-
-                    <h2>Orders</h2>
-
-                    <p>
-                        Your previous purchases and order status will appear here.
-                    </p>
-
-                    <button
-                        type="button"
-                        class="secondary-account-button"
-                        id="view-orders-btn"
-                    >
-                        View Orders
-                    </button>
-
+                <section class="account-card" id="account-orders-section">
+                <h2>Orders</h2>
+                <p>Your previous purchases and order status will appear here.</p>
+                <div id="react-account-orders-root"></div>
                 </section>
 
 
@@ -385,7 +371,15 @@
         </div>
 
     </main>
-    <script src="account.js"></script>
+<script src="/vendor/supabase.js"></script>
+<script src="https://www.paypal.com/sdk/js?client-id=AYSF7qwzaeCE-aw56_3hRv8-NS1EfWMdIID2mU2hu6Q2DI0oS_F9YmdkOblf6vcqannNrsNKxBukd9m7&currency=PHP&components=buttons,hosted-fields"></script>
+<script crossorigin src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script crossorigin src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="account.js"></script>
+<script src="supabase-config.js"></script>
+<script src="receipt-modal.js"></script>
+<script src="account-orders.js"></script>
+<script src="cart.js"></script>
 
 </body>
 </html>

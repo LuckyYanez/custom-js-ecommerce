@@ -202,6 +202,40 @@ const productCatalog = [
     { "size": "10.5", "surcharge": 250.00, "stock": 3 },
     { "size": "11", "surcharge": 250.00, "stock": 2 }
     ]
+  },
+  {
+    id: "nike-ja4-purple-atomic-pink",
+    name: "Ja 4 Men's Basketball Shoes",
+    status: "discontinued",
+    price: 7095.00,
+    brand: "Nike",
+    color: ["black", "white", "red"],
+    rating: 4.0,
+    gender: "men",
+    isOnSale: false,
+    saleDiscountPercentage: 20,
+    saleEndsAt: "",
+    gallery: [
+      { main: "assets/Shoes/shoes-whitered1.webp", thumb: "assets/Shoes/shoes-whitered%20icon1.webp" },
+      { main: "assets/Shoes/shoes-whitered2.webp", thumb: "assets/Shoes/shoes-whitered%20icon2.webp" },
+      { main: "assets/Shoes/shoes-whitered3.webp", thumb: "assets/Shoes/shoes-whitered%20icon3.webp" },
+      { main: "assets/Shoes/shoes-whitered4.webp", thumb: "assets/Shoes/shoes-whitered%20icon4.webp" }
+    ],
+     sizes: [
+    { "size": "5", "surcharge": 0, "stock": 0 },
+    { "size": "5.5", "surcharge": 0, "stock": 0 },
+    { "size": "6", "surcharge": 0, "stock": 0 },
+    { "size": "6.5", "surcharge": 0, "stock": 0 },
+    { "size": "7", "surcharge": 0, "stock": 0 },
+    { "size": "7.5", "surcharge": 0, "stock": 0 },
+    { "size": "8", "surcharge": 0, "stock": 0 },
+    { "size": "8.5", "surcharge": 0, "stock": 0 },
+    { "size": "9", "surcharge": 0, "stock": 0 },
+    { "size": "9.5", "surcharge": 0, "stock": 0 },
+    { "size": "10", "surcharge": 250.00, "stock": 0 },
+    { "size": "10.5", "surcharge": 250.00, "stock": 0 },
+    { "size": "11", "surcharge": 250.00, "stock": 0 }
+    ]
   }
 ];
 
@@ -285,12 +319,14 @@ function renderProductCards(productsArray) {
             rawOriginalPrice = product.price / (1 - (product.saleDiscountPercentage / 100));
         }
         const originalPriceFormatted = isSale ? new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(rawOriginalPrice) : '';
+        const isDiscontinued = String(product.status || '').toLowerCase() === 'discontinued';
 
         // ASSEMBLER MARKUP STRING TEMPLATE
-        const cardHTML = `
-            <div class="product-item" data-id="${product.id}">
-                <div class="product-image-wrapper" style="position:relative;">
-                    ${isSale ? `<span class="sale-badge" style="position:absolute; top:10px; left:10px; background:#e74c3c; color:#fff; padding:4px 8px; font-size:0.75rem; font-weight:bold; border-radius:3px; z-index:2;">SALE</span>` : ''}
+         const cardHTML = `
+            <div class="product-item ${isDiscontinued ? 'is-discontinued' : ''}" data-id="${product.id}">
+                <div class="product-image-wrapper ${isDiscontinued ? 'product-discontinued-media' : ''}" style="position:relative;">
+                    ${isDiscontinued ? `<div class="product-discontinued-overlay"><span class="product-discontinued-pill">No Longer Available</span></div>` : ''}
+                    ${!isDiscontinued && isSale ? `<span class="sale-badge" style="position:absolute; top:10px; left:10px; background:#e74c3c; color:#fff; padding:4px 8px; font-size:0.75rem; font-weight:bold; border-radius:3px; z-index:2;">SALE</span>` : ''}
                     <button class="wishlist-btn ${isFavorited}" aria-label="Add to wishlist">
                         <img src="assets/logo%20and%20icons/heart.svg" class="wishlist-icon-img" alt="Heart Icon">
                     </button>
@@ -300,9 +336,11 @@ function renderProductCards(productsArray) {
                 <div class="product-info">
                     <span class="product-brand-tag">${product.brand}</span>
                     <h4 class="product-title">${product.name}</h4>
-                    ${sizesHTML}
+                    ${isDiscontinued
+                        ? `<p class="product-discontinued-notice" style="margin:6px 0; padding:6px 10px; font-size:0.8rem;">No longer available</p>`
+                        : sizesHTML}
                     <div class="product-price-container">
-                        ${isSale ? `
+                        ${isSale && !isDiscontinued ? `
                             <span class="price-current sale-price">${displayPrice}</span>
                             <span class="price-original" style="text-decoration:line-through; color:#999; margin-left:8px; font-size:0.9rem;">${originalPriceFormatted}</span>
                         ` : `
@@ -546,4 +584,55 @@ if (sortSelectDropdown) {
     });
 }
 
-renderProductCards(productCatalog);
+async function initializeShopGrid() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const searchQueryId = urlParams.get('q');
+
+    // 1. Default Shop View: Only show the 6 active items from products.js
+    if (!searchQueryId) {
+        const activeCatalog = productCatalog.filter(
+            (p) => String(p.status || '').toLowerCase() !== 'discontinued'
+        );
+        renderProductCards(activeCatalog);
+        return;
+    }
+
+    // 2. Discontinued Search Redirect View (?q=product-id): Fetch from products.json
+    try {
+        const res = await fetch('/products.json');
+        if (!res.ok) throw new Error('Failed to load products.json');
+
+        const jsonData = await res.json();
+        const allItems = Array.isArray(jsonData) ? jsonData : (jsonData.products || []);
+        const targetId = String(searchQueryId).trim().toLowerCase();
+
+        const matched = allItems.find(
+            (p) => String(p.id || '').trim().toLowerCase() === targetId
+        );
+
+        if (matched) {
+            // Normalize products.json images ({ main1, thumb1 }) so renderProducts finds mainImageSrc
+            const normalizedGallery = [];
+            if (matched.images?.main1) {
+                normalizedGallery.push({
+                    main: matched.images.main1,
+                    thumb: matched.images.thumb1 || matched.images.main1
+                });
+            }
+
+            renderProductCards([
+                {
+                    ...matched,
+                    gallery: matched.gallery || normalizedGallery
+                }
+            ]);
+            return;
+        }
+    } catch (err) {
+        console.error('Archived product search lookup failed:', err);
+    }
+
+    renderProductCards([]);
+}
+
+initializeShopGrid();
